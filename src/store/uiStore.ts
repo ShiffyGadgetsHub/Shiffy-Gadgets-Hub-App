@@ -6,6 +6,9 @@ type Theme = 'light' | 'dark';
 interface UIState {
   theme: Theme;
   sidebarCollapsed: boolean;
+  /** Phone menu drawer — not persisted. */
+  mobileNavOpen: boolean;
+  setMobileNavOpen: (open: boolean) => void;
   toggleTheme: () => void;
   setTheme: (t: Theme) => void;
   toggleSidebar: () => void;
@@ -22,6 +25,8 @@ export const useUIStore = create<UIState>()(
     (set, get) => ({
       theme: 'light',
       sidebarCollapsed: false,
+      mobileNavOpen: false,
+      setMobileNavOpen: (open) => set({ mobileNavOpen: open }),
       toggleTheme: () => {
         const next = get().theme === 'light' ? 'dark' : 'light';
         applyTheme(next);
@@ -35,6 +40,7 @@ export const useUIStore = create<UIState>()(
     }),
     {
       name: 'gadgetstock-ui',
+      partialize: (s) => ({ theme: s.theme, sidebarCollapsed: s.sidebarCollapsed }),
       onRehydrateStorage: () => (state) => {
         if (state) applyTheme(state.theme);
       },

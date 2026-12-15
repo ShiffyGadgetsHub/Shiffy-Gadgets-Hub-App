@@ -1,17 +1,33 @@
-import { useState } from 'react';
-import { Outlet } from 'react-router-dom';
+import { useEffect } from 'react';
+import { Outlet, useLocation } from 'react-router-dom';
 import Sidebar from './Sidebar';
 import Header from './Header';
 import ToastContainer from '../ui/ToastContainer';
 import { useUIStore } from '../../store/uiStore';
+import { useBasePath } from '../../lib/useBasePath';
+import WelcomeTour from '../../tour/WelcomeTour';
+import { useTourStore } from '../../tour/tourStore';
 
 export default function AppLayout() {
   const collapsed = useUIStore((s) => s.sidebarCollapsed);
-  const [mobileOpen, setMobileOpen] = useState(false);
+  const mobileOpen = useUIStore((s) => s.mobileNavOpen);
+  const setMobileOpen = useUIStore((s) => s.setMobileNavOpen);
+  const base = useBasePath();
+  const { pathname } = useLocation();
+  const onDashboard = pathname === base || pathname === `${base}/`;
+  const offerWelcome = useTourStore((s) => s.offerWelcome);
+
+  // First visit to the dashboard on this browser → welcome popup.
+  useEffect(() => {
+    if (!onDashboard) return;
+    const t = window.setTimeout(offerWelcome, 400);
+    return () => window.clearTimeout(t);
+  }, [onDashboard, offerWelcome]);
 
   return (
     <div className="flex h-screen overflow-hidden bg-surface">
       <ToastContainer />
+      <WelcomeTour />
       <aside
         className={`hidden shrink-0 border-r border-line transition-all duration-200 lg:block ${
           collapsed ? 'w-20' : 'w-64'

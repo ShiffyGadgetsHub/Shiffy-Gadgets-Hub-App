@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { Menu, Search, Bell, ChevronDown, User, Settings as SettingsIcon, LogOut } from 'lucide-react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Menu, Search, Bell, ChevronDown, User, Settings as SettingsIcon, LogOut, CircleHelp } from 'lucide-react';
 import ThemeToggle from '../ui/ThemeToggle';
 import Avatar from '../ui/Avatar';
 import { useAuthStore } from '../../store/authStore';
@@ -8,10 +8,13 @@ import { useNotificationStore } from '../../store/notificationStore';
 import { timeAgo } from '../../lib/format';
 import { useBasePath } from '../../lib/useBasePath';
 import { useMyInbox } from '../../lib/useMyInbox';
+import { useTourStore } from '../../tour/tourStore';
 
 export default function Header({ onOpenMobileNav }: { onOpenMobileNav: () => void }) {
   const navigate = useNavigate();
   const base = useBasePath();
+  const { pathname } = useLocation();
+  const startTour = useTourStore((s) => s.start);
   const user = useAuthStore((s) => s.currentUser());
   const inbox = useMyInbox();
   const unreadCount = inbox.filter((m) => !m.read).length;
@@ -33,18 +36,24 @@ export default function Header({ onOpenMobileNav }: { onOpenMobileNav: () => voi
     return () => document.removeEventListener('mousedown', onClick);
   }, []);
 
+  function replayTour() {
+    // The tour walks through the dashboard, so go there first.
+    if (pathname !== base && pathname !== `${base}/`) navigate(base);
+    startTour();
+  }
+
   function submitSearch(e: React.FormEvent) {
     e.preventDefault();
     if (search.trim()) navigate(`${base}/inventory?q=${encodeURIComponent(search.trim())}`);
   }
 
   return (
-    <header className="flex h-16 items-center gap-3 border-b border-line bg-surface-raised px-4 sm:px-6">
+    <header className="flex h-16 items-center gap-2 border-b border-line bg-surface-raised px-3 sm:gap-3 sm:px-6">
       <button onClick={onOpenMobileNav} className="rounded-lg p-2 text-ink-soft hover:bg-surface lg:hidden">
         <Menu size={20} />
       </button>
 
-      <form onSubmit={submitSearch} className="max-w-md flex-1">
+      <form onSubmit={submitSearch} className="min-w-0 max-w-md flex-1" data-tour="search">
         <div className="relative">
           <Search size={16} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-faint" />
           <input
@@ -56,13 +65,26 @@ export default function Header({ onOpenMobileNav }: { onOpenMobileNav: () => voi
         </div>
       </form>
 
-      <div className="ml-auto flex items-center gap-1.5">
-        <ThemeToggle />
+      <div className="ml-auto flex shrink-0 items-center gap-0.5 sm:gap-1.5">
+        <button
+          onClick={replayTour}
+          data-tour="tour-help"
+          aria-label="Take the tour"
+          title="Take the tour"
+          className="flex h-10 w-9 items-center justify-center rounded-lg text-ink-soft transition-colors hover:bg-surface hover:text-ink sm:w-10"
+        >
+          <CircleHelp size={18} />
+        </button>
+        <div data-tour="theme">
+          <ThemeToggle />
+        </div>
 
         <div className="relative" ref={notifRef}>
           <button
             onClick={() => setNotifOpen((v) => !v)}
-            className="relative flex h-10 w-10 items-center justify-center rounded-lg text-ink-soft hover:bg-surface hover:text-ink"
+            data-tour="notifications-bell"
+            aria-label="Notifications"
+            className="relative flex h-10 w-9 items-center justify-center rounded-lg text-ink-soft hover:bg-surface hover:text-ink sm:w-10"
           >
             <Bell size={18} />
             {unreadCount > 0 && (

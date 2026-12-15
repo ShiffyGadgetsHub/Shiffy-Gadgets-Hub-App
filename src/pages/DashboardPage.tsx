@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Boxes, Clock, Wallet, TrendingUp, ArrowRight } from 'lucide-react';
+import { Boxes, Clock, Wallet, TrendingUp, ArrowRight, ShoppingCart, Plus } from 'lucide-react';
 import {
   ResponsiveContainer,
   AreaChart,
@@ -25,6 +25,7 @@ import Badge, { paymentStatusTone } from '../components/ui/Badge';
 import ProductIcon from '../components/ui/ProductIcon';
 import FilterSelect from '../components/ui/FilterSelect';
 import NewYearPromptModal from '../components/settings/NewYearPromptModal';
+import AddSaleModal from '../components/inventory/AddSaleModal';
 import { useBasePath, useIsStaffView } from '../lib/useBasePath';
 
 const AREA_COLOR = '#0a6cff';
@@ -40,6 +41,7 @@ export default function DashboardPage() {
   const base = useBasePath();
   const isStaff = useIsStaffView();
   const [range, setRange] = useState<SalesRange>('daily');
+  const [addSaleOpen, setAddSaleOpen] = useState(false);
 
   const stats = useMemo(
     () => getDashboardStats(items, transactions, settings.salesResetAt),
@@ -69,19 +71,36 @@ export default function DashboardPage() {
   return (
     <div className="space-y-5">
       {!isStaff && <NewYearPromptModal />}
-      <Card className="flex flex-wrap items-center justify-between gap-3 bg-gradient-to-r from-brand-600 to-brand-700 text-white">
-        <div>
+      <Card className="flex flex-wrap items-center justify-between gap-4 bg-gradient-to-r from-brand-600 to-brand-700 text-white">
+        <div data-tour="welcome">
           <p className="text-base font-semibold sm:text-lg">
             Hi {user?.name?.split(' ')[0] ?? 'there'}, welcome back 👋
           </p>
           <p className="mt-0.5 text-sm text-white/80">Here's what's happening with {settings.storeName} today.</p>
+          <p className="mt-1 text-xs font-medium text-white/70">
+            {new Date().toLocaleDateString(undefined, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
+          </p>
         </div>
-        <p className="text-xs font-medium text-white/70">
-          {new Date().toLocaleDateString(undefined, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
-        </p>
+        <div className="flex w-full gap-2 sm:w-auto">
+          <button
+            onClick={() => setAddSaleOpen(true)}
+            data-tour="add-sale"
+            className="inline-flex h-10 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-white px-3 sm:px-4 text-sm font-semibold text-brand-700 shadow-sm transition-colors hover:bg-brand-50 sm:flex-none"
+          >
+            <ShoppingCart size={15} /> Add Sale
+          </button>
+          <Link
+            to={`${base}/add-stock`}
+            data-tour="add-stock"
+            className="inline-flex h-10 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-white/30 bg-white/10 px-3 sm:px-4 text-sm font-semibold text-white transition-colors hover:bg-white/20 sm:flex-none"
+          >
+            <Plus size={15} /> Add Stock
+          </Link>
+        </div>
       </Card>
+      <AddSaleModal open={addSaleOpen} onClose={() => setAddSaleOpen(false)} />
 
-      <div className={`grid grid-cols-1 gap-4 sm:grid-cols-2 ${isStaff ? 'xl:grid-cols-3' : 'xl:grid-cols-4'}`}>
+      <div data-tour="stats" className={`grid grid-cols-1 gap-4 sm:grid-cols-2 ${isStaff ? 'xl:grid-cols-3' : 'xl:grid-cols-4'}`}>
         <StatCard label="Items in Stock" value={stats.itemsInStock} sublabel={`${stats.newInStock} New · ${stats.usedInStock} Used`} icon={Boxes} tone="brand" />
         <StatCard label="Out / Outstanding Return" value={stats.outPending} sublabel={`${stats.outPending} active transaction${stats.outPending === 1 ? '' : 's'}`} icon={Clock} tone="amber" />
         <StatCard label="Outstanding Balance" value={formatCurrency(stats.outstandingBalance, settings.currencySymbol)} sublabel="Unpaid + part-paid items" icon={Wallet} tone="rose" />
@@ -101,7 +120,7 @@ export default function DashboardPage() {
       </div>
 
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
-        <Card className="xl:col-span-2" padded={false}>
+        <Card className="xl:col-span-2" padded={false} data-tour="recent-activity">
           <div className="flex items-center justify-between border-b border-line px-5 py-4">
             <h2 className="text-sm font-semibold text-ink">Recent Activities</h2>
             {!isStaff && (
@@ -151,7 +170,7 @@ export default function DashboardPage() {
           </div>
         </Card>
 
-        <Card padded={false}>
+        <Card padded={false} data-tour="low-stock">
           <div className="flex items-center justify-between border-b border-line px-5 py-4">
             <h2 className="text-sm font-semibold text-ink">Low Stock</h2>
             <Link to={`${base}/stock`} className="flex items-center gap-1 text-xs font-medium text-brand-500 hover:underline">
@@ -175,7 +194,7 @@ export default function DashboardPage() {
       </div>
 
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-3">
-        <Card className="xl:col-span-2">
+        <Card className="xl:col-span-2" data-tour="sales-chart">
           <div className="mb-4 flex items-center justify-between">
             <h2 className="text-sm font-semibold text-ink">{isStaff ? 'Sales Activity' : 'Sales Analytics'}</h2>
             <FilterSelect value={range} onChange={(e) => setRange(e.target.value as SalesRange)}>

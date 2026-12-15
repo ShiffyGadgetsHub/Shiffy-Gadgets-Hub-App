@@ -91,6 +91,7 @@ export default function Sidebar({
             end={end}
             onClick={onNavigate}
             title={collapsed ? label : undefined}
+            data-tour={`nav-${to || 'dashboard'}`}
             className={({ isActive }) =>
               `relative flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
                 collapsed ? 'justify-center px-0' : ''
