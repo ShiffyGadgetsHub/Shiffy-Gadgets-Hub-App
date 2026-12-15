@@ -254,19 +254,23 @@ export default function InventoryPage() {
       <AddSaleModal open={addSaleOpen} onClose={() => setAddSaleOpen(false)} />
       <ReleaseItemModal item={releaseItem} onClose={() => setReleaseItem(null)} />
       <RecordPaymentModal transaction={paymentItem ? getItemTransaction(transactions, paymentItem.id) ?? null : null} onClose={() => setPaymentItem(null)} />
-      <EditItemModal item={editItem} onClose={() => setEditItem(null)} />
-      <ConfirmDialog
-        open={!!deleteTarget}
-        title="Delete item"
-        message={`Are you sure you want to delete "${deleteTarget?.name}"? This cannot be undone.`}
-        confirmLabel="Delete"
-        danger
-        onCancel={() => setDeleteTarget(null)}
-        onConfirm={() => {
-          if (deleteTarget) deleteItem(deleteTarget.id, user?.name ?? 'Staff');
-          setDeleteTarget(null);
-        }}
-      />
+      {!isStaff && (
+        <>
+          <EditItemModal item={editItem} onClose={() => setEditItem(null)} />
+          <ConfirmDialog
+            open={!!deleteTarget}
+            title="Delete item"
+            message={`Are you sure you want to delete "${deleteTarget?.name}"? This cannot be undone.`}
+            confirmLabel="Delete"
+            danger
+            onCancel={() => setDeleteTarget(null)}
+            onConfirm={() => {
+              if (deleteTarget) deleteItem(deleteTarget.id, user?.name ?? 'Staff');
+              setDeleteTarget(null);
+            }}
+          />
+        </>
+      )}
       <ConfirmDialog
         open={!!returnTarget}
         title="Return item"

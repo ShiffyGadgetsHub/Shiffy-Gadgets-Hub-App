@@ -3,8 +3,15 @@ import { supabase } from '../lib/supabaseClient';
 import { useToastStore } from './toastStore';
 import { useNotificationStore } from './notificationStore';
 import { useSettingsStore } from './settingsStore';
+import { useAuthStore } from './authStore';
 import { ordinal } from '../lib/ordinal';
 import type { Condition, InventoryItem, ItemStatus, PaymentRecord, PaymentStatus, SimType, Transaction, TransactionStatus } from '../types';
+
+/** Edit/delete are admin-only — also enforced by the database (migration 0018). */
+function isAdmin() {
+  const user = useAuthStore.getState().currentUser();
+  return user?.role === 'admin' && user.active !== false;
+}
 
 // ─────────────────────────────────────────────────────────────────────────
 // DB row <-> app type mapping (DB is snake_case, app types are camelCase)
@@ -316,6 +323,10 @@ export const useInventoryStore = create<InventoryState>()((set, get) => ({
   },
 
   updateItem: async (id, patch, editedBy) => {
+    if (!isAdmin()) {
+      announceError('Only an admin can edit items.');
+      return;
+    }
     const item = get().items.find((i) => i.id === id);
     const editedDate = new Date().toISOString();
 
@@ -347,6 +358,10 @@ export const useInventoryStore = create<InventoryState>()((set, get) => ({
   },
 
   deleteItem: async (id, deletedBy) => {
+    if (!isAdmin()) {
+      announceError('Only an admin can delete items.');
+      return;
+    }
     const item = get().items.find((i) => i.id === id);
     if (item?.status === 'out') {
       announceError(`"${item.name}" is currently with a customer — return it or complete the sale before deleting it.`);

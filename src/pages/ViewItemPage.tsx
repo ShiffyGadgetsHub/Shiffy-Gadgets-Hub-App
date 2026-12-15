@@ -241,19 +241,23 @@ export default function ViewItemPage() {
 
       <ReleaseItemModal item={releaseOpen ? item : null} onClose={() => setReleaseOpen(false)} />
       <RecordPaymentModal transaction={paymentOpen ? txn ?? null : null} onClose={() => setPaymentOpen(false)} />
-      <EditItemModal item={editOpen ? item : null} onClose={() => setEditOpen(false)} />
-      <ConfirmDialog
-        open={deleteOpen}
-        title="Delete item"
-        message={`Are you sure you want to delete "${item.name}"? This cannot be undone.`}
-        confirmLabel="Delete"
-        danger
-        onCancel={() => setDeleteOpen(false)}
-        onConfirm={() => {
-          deleteItem(item.id, user?.name ?? 'Staff');
-          navigate(`${base}/inventory`);
-        }}
-      />
+      {!isStaff && (
+        <>
+          <EditItemModal item={editOpen ? item : null} onClose={() => setEditOpen(false)} />
+          <ConfirmDialog
+            open={deleteOpen}
+            title="Delete item"
+            message={`Are you sure you want to delete "${item.name}"? This cannot be undone.`}
+            confirmLabel="Delete"
+            danger
+            onCancel={() => setDeleteOpen(false)}
+            onConfirm={() => {
+              deleteItem(item.id, user?.name ?? 'Staff');
+              navigate(`${base}/inventory`);
+            }}
+          />
+        </>
+      )}
       <ConfirmDialog
         open={returnOpen}
         title="Return item"
