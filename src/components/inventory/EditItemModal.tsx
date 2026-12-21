@@ -18,8 +18,12 @@ export default function EditItemModal({ item, onClose }: { item: InventoryItem |
   const currencySymbol = useSettingsStore((s) => s.settings.currencySymbol);
 
   const [form, setForm] = useState<InventoryItem | null>(null);
+  const [codeError, setCodeError] = useState(false);
 
-  useEffect(() => setForm(item), [item]);
+  useEffect(() => {
+    setForm(item);
+    setCodeError(false);
+  }, [item]);
 
   if (!form) return null;
 
@@ -29,6 +33,11 @@ export default function EditItemModal({ item, onClose }: { item: InventoryItem |
 
   function submit() {
     if (!form || !item) return;
+    // Every unit needs a serial number or an IMEI (or both).
+    if (!form.serialNumber.trim() && !(form.imei ?? '').trim()) {
+      setCodeError(true);
+      return;
+    }
     updateItem(
       item.id,
       {
@@ -88,12 +97,31 @@ export default function EditItemModal({ item, onClose }: { item: InventoryItem |
             {!brandsFor(form.category).includes(form.brand) && <option value={form.brand}>{form.brand}</option>}
           </Select>
         </FieldWrap>
-        <FieldWrap label="Serial number (optional)">
-          <UppercaseInput value={form.serialNumber} onChange={(e) => set('serialNumber', e.target.value)} />
+        <FieldWrap label="Serial number" hint="Serial number or IMEI required.">
+          <UppercaseInput
+            value={form.serialNumber}
+            onChange={(e) => {
+              set('serialNumber', e.target.value);
+              setCodeError(false);
+            }}
+            className={codeError ? '!border-rose-400' : ''}
+          />
         </FieldWrap>
-        <FieldWrap label="IMEI number">
-          <UppercaseInput value={form.imei ?? ''} onChange={(e) => set('imei', e.target.value)} />
+        <FieldWrap label="IMEI number" hint="Serial number or IMEI required.">
+          <UppercaseInput
+            value={form.imei ?? ''}
+            onChange={(e) => {
+              set('imei', e.target.value);
+              setCodeError(false);
+            }}
+            className={codeError ? '!border-rose-400' : ''}
+          />
         </FieldWrap>
+        {codeError && (
+          <p className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-600 sm:col-span-2 dark:bg-rose-500/10">
+            Enter a serial number or an IMEI. An item can't be saved without at least one of them.
+          </p>
+        )}
         <FieldWrap label="Cost price" required>
           <NumberInput prefix={currencySymbol} value={String(form.costPrice.toLocaleString())} onValueChange={(v) => set('costPrice', parseNumberInput(formatNumberInput(v)))} />
         </FieldWrap>

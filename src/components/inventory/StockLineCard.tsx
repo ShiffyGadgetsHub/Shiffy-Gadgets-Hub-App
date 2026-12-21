@@ -31,12 +31,15 @@ export default function StockLineCard({
   line,
   index,
   canRemove,
+  showErrors = false,
   onChange,
   onRemove,
 }: {
   line: DraftLine;
   index: number;
   canRemove: boolean;
+  /** After a save attempt: highlight units that have neither a serial nor an IMEI. */
+  showErrors?: boolean;
   onChange: (next: DraftLine) => void;
   onRemove: () => void;
 }) {
@@ -76,6 +79,8 @@ export default function StockLineCard({
     imeiRefs.current[i]?.focus();
     imeiRefs.current[i]?.select();
   }
+
+  const missingCode = (i: number) => showErrors && !(line.serials[i] ?? '').trim() && !(line.imeis[i] ?? '').trim();
 
   function warnWrongCode(message: string) {
     useToastStore.getState().push({ tone: 'warning', title: 'Wrong barcode scanned', message });
@@ -221,6 +226,9 @@ export default function StockLineCard({
         <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-ink-faint">
           Serial number{line.quantity > 1 ? 's' : ''}, IMEI & Color {line.quantity > 1 ? `(${line.quantity} units)` : ''}
         </p>
+        <p className="mb-1 text-[11px] font-medium text-ink-soft">
+          Each unit needs a serial number or an IMEI (or both).
+        </p>
         <p className="mb-3 text-[11px] text-ink-faint">
           Click into a Serial Number field, then scan with a barcode scanner. Each scan fills the field and jumps to that unit's IMEI, then to the next unit's serial number.
         </p>
@@ -248,7 +256,8 @@ export default function StockLineCard({
                   focusImei(i);
                 }}
                 onBlur={() => validateSerial(i)}
-                placeholder={`Serial number${line.quantity > 1 ? ` #${i + 1}` : ''} (optional)`}
+                placeholder={`Serial number${line.quantity > 1 ? ` #${i + 1}` : ''}`}
+                className={missingCode(i) ? '!border-rose-400' : ''}
               />
               <UppercaseInput
                 ref={(el) => {
@@ -270,7 +279,8 @@ export default function StockLineCard({
                   if (i + 1 < line.quantity) focusSerial(i + 1);
                 }}
                 onBlur={() => validateImei(i)}
-                placeholder={`IMEI number${line.quantity > 1 ? ` #${i + 1}` : ''} (optional)`}
+                placeholder={`IMEI number${line.quantity > 1 ? ` #${i + 1}` : ''}`}
+                className={missingCode(i) ? '!border-rose-400' : ''}
               />
               <Select
                 value={line.colors[i] ?? ''}
