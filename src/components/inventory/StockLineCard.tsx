@@ -248,7 +248,7 @@ export default function StockLineCard({
                   focusImei(i);
                 }}
                 onBlur={() => validateSerial(i)}
-                placeholder={`Serial number${line.quantity > 1 ? ` #${i + 1}` : ''}`}
+                placeholder={`Serial number${line.quantity > 1 ? ` #${i + 1}` : ''} (optional)`}
               />
               <UppercaseInput
                 ref={(el) => {

@@ -169,10 +169,13 @@ export default function ReceiptPage() {
                       {txn.itemSimType && ` · ${txn.itemSimType}`} · {txn.itemColor}
                     </p>
                     {item && (
-                      <p className="mt-1 font-mono text-[11px] text-ink-faint">
-                        S/N: {item.serialNumber}
-                        {item.imei && <> · IMEI: {item.imei}</>}
-                      </p>
+                      (item.serialNumber || item.imei) && (
+                        <p className="mt-1 font-mono text-[11px] text-ink-faint">
+                          {item.serialNumber && <>S/N: {item.serialNumber}</>}
+                          {item.serialNumber && item.imei && ' · '}
+                          {item.imei && <>IMEI: {item.imei}</>}
+                        </p>
+                      )
                     )}
                   </td>
                   <td className="py-4 text-ink-soft">1</td>

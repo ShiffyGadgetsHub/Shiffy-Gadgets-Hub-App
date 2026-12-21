@@ -356,7 +356,7 @@ export const useInventoryStore = create<InventoryState>()((set, get) => ({
     set({
       items: get().items.map((i) => (i.id === id ? { ...i, ...patch, editedBy, editedDate } : i)),
     });
-    if (item) logActivity('Item edited', `${editedBy} edited "${item.name}" (S/N ${item.serialNumber}).`, editedBy);
+    if (item) logActivity('Item edited', `${editedBy} edited "${item.name}"${item.serialNumber ? ` (S/N ${item.serialNumber})` : ''}.`, editedBy);
   },
 
   deleteItem: async (id, deletedBy) => {
@@ -379,7 +379,7 @@ export const useInventoryStore = create<InventoryState>()((set, get) => ({
       return;
     }
     set({ items: get().items.filter((i) => i.id !== id) });
-    if (item) logActivity('Item deleted', `${deletedBy} deleted "${item.name}" (S/N ${item.serialNumber}) from inventory.`, deletedBy);
+    if (item) logActivity('Item deleted', `${deletedBy} deleted "${item.name}"${item.serialNumber ? ` (S/N ${item.serialNumber})` : ''} from inventory.`, deletedBy);
   },
 
   takeOutItem: async ({ itemId, customerName, customerPhone, totalAmount, amountPaid, staffName, notes }) => {

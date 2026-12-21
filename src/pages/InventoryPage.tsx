@@ -231,7 +231,7 @@ export default function InventoryPage() {
                       <td className="px-5 py-3">
                         {item.simType ? <Badge tone={simTypeTone(item.simType)}>{item.simType}</Badge> : <span className="text-ink-faint">—</span>}
                       </td>
-                      <td className="px-5 py-3 font-mono text-xs text-ink-soft">{item.serialNumber}</td>
+                      <td className="px-5 py-3 font-mono text-xs text-ink-soft">{item.serialNumber || <span className="font-sans text-ink-faint">—</span>}</td>
                       <td className="px-5 py-3 text-ink-soft">{item.category}</td>
                       <td className="px-5 py-3 text-ink-soft">{item.color}</td>
                       <td className="px-5 py-3 font-medium text-ink">{formatCurrency(item.sellingPrice, currencySymbol)}</td>

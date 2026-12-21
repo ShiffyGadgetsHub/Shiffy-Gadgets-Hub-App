@@ -155,7 +155,7 @@ export default function ViewItemPage() {
               <DetailRow icon={Truck} label="Supplier" value={item.supplier} />
               <DetailRow icon={CalendarPlus} label="Date in" value={formatDateTime(item.dateAdded)} />
               {item.editedDate && <DetailRow icon={History} label="Edited" value={`${formatDateTime(item.editedDate)} by ${item.editedBy}`} />}
-              <DetailRow icon={Receipt} label="Serial number" value={<span className="font-mono">{item.serialNumber}</span>} />
+              <DetailRow icon={Receipt} label="Serial number" value={item.serialNumber ? <span className="font-mono">{item.serialNumber}</span> : '—'} />
               {item.imei && <DetailRow icon={Receipt} label="IMEI number" value={<span className="font-mono">{item.imei}</span>} />}
             </div>
           </Card>

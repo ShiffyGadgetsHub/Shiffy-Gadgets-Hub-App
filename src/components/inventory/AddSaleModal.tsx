@@ -119,7 +119,7 @@ export default function AddSaleModal({ open, onClose }: { open: boolean; onClose
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-medium text-ink">{item.name}</p>
                   <p className="truncate font-mono text-xs text-ink-faint">
-                    S/N: {item.serialNumber}
+                    S/N: {item.serialNumber || '—'}
                     {item.imei && <> · IMEI: {item.imei}</>}
                   </p>
                 </div>
@@ -142,7 +142,7 @@ export default function AddSaleModal({ open, onClose }: { open: boolean; onClose
             <ProductIcon category={selected.category} size="sm" />
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm font-semibold text-ink">{selected.name}</p>
-              <p className="truncate font-mono text-xs text-ink-faint">S/N: {selected.serialNumber}</p>
+              <p className="truncate font-mono text-xs text-ink-faint">S/N: {selected.serialNumber || '—'}</p>
             </div>
             <button onClick={() => setSelected(null)} className="shrink-0 text-xs font-medium text-brand-500 hover:underline">
               Change

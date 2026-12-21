@@ -41,7 +41,7 @@ export default function EditItemModal({ item, onClose }: { item: InventoryItem |
         costPrice: form.costPrice,
         sellingPrice: form.sellingPrice,
         supplier: form.supplier,
-        serialNumber: form.serialNumber.toUpperCase(),
+        serialNumber: form.serialNumber.trim().toUpperCase(),
         imei: form.imei?.toUpperCase(),
         notes: form.notes,
       },
@@ -88,7 +88,7 @@ export default function EditItemModal({ item, onClose }: { item: InventoryItem |
             {!brandsFor(form.category).includes(form.brand) && <option value={form.brand}>{form.brand}</option>}
           </Select>
         </FieldWrap>
-        <FieldWrap label="Serial number" required>
+        <FieldWrap label="Serial number (optional)">
           <UppercaseInput value={form.serialNumber} onChange={(e) => set('serialNumber', e.target.value)} />
         </FieldWrap>
         <FieldWrap label="IMEI number">
