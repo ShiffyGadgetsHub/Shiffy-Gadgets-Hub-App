@@ -18,7 +18,7 @@ export function groupStock(items: InventoryItem[]): StockGroup[] {
     const existing = map.get(key);
     if (existing) {
       existing.count += 1;
-      existing.totalValue += item.sellingPrice;
+      existing.totalValue += item.sellingPrice > 0 ? item.sellingPrice : item.costPrice;
     } else {
       map.set(key, {
         key,
@@ -28,7 +28,7 @@ export function groupStock(items: InventoryItem[]): StockGroup[] {
         condition: item.condition,
         simType: item.simType,
         count: 1,
-        totalValue: item.sellingPrice,
+        totalValue: item.sellingPrice > 0 ? item.sellingPrice : item.costPrice,
       });
     }
   }

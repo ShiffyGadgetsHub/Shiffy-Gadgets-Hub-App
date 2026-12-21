@@ -1,3 +1,8 @@
+/** Sales price for display: 0 means the store sets the price at the time of sale. */
+export function formatSalesPrice(amount: number, symbol = '₦'): string {
+  return amount > 0 ? formatCurrency(amount, symbol) : 'No set price';
+}
+
 export function formatCurrency(amount: number, symbol = '₦'): string {
   const rounded = Math.round(amount);
   return `${symbol}${rounded.toLocaleString('en-NG', { maximumFractionDigits: 0 })}`;

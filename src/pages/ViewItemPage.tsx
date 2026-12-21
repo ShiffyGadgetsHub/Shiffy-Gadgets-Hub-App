@@ -18,7 +18,7 @@ import {
 import { useInventoryStore } from '../store/inventoryStore';
 import { useSettingsStore } from '../store/settingsStore';
 import { useAuthStore } from '../store/authStore';
-import { formatCurrency, formatDateTime } from '../lib/format';
+import { formatCurrency, formatDateTime, formatSalesPrice } from '../lib/format';
 import { getItemTransaction } from '../lib/stats';
 import ProductIcon from '../components/ui/ProductIcon';
 import Card from '../components/ui/Card';
@@ -171,12 +171,12 @@ export default function ViewItemPage() {
               )}
               <div className="rounded-xl bg-surface p-3">
                 <p className="text-xs text-ink-faint">Sales price</p>
-                <p className="mt-1 text-sm font-bold text-ink">{formatCurrency(item.sellingPrice, currencySymbol)}</p>
+                <p className="mt-1 text-sm font-bold text-ink">{formatSalesPrice(item.sellingPrice, currencySymbol)}</p>
               </div>
               {!isStaff && (
                 <div className="rounded-xl bg-surface p-3">
                   <p className="text-xs text-ink-faint">Margin</p>
-                  <p className="mt-1 text-sm font-bold text-emerald-600">{formatCurrency(margin, currencySymbol)}</p>
+                  <p className="mt-1 text-sm font-bold text-emerald-600">{item.sellingPrice > 0 ? formatCurrency(margin, currencySymbol) : '—'}</p>
                 </div>
               )}
             </div>

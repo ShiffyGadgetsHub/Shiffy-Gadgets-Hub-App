@@ -112,7 +112,8 @@ export function getTotalSales(transactions: Transaction[], resetAt?: string) {
 }
 
 export function getStockWorth(items: InventoryItem[]) {
-  return getItemsInStock(items).reduce((sum, i) => sum + i.sellingPrice, 0);
+  // Items with no set sales price are counted at what they cost.
+  return getItemsInStock(items).reduce((sum, i) => sum + (i.sellingPrice > 0 ? i.sellingPrice : i.costPrice), 0);
 }
 
 export function getProfit(items: InventoryItem[], transactions: Transaction[]) {

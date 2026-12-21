@@ -10,7 +10,7 @@ import { useInventoryStore } from '../../store/inventoryStore';
 import { useAuthStore } from '../../store/authStore';
 import { useSettingsStore } from '../../store/settingsStore';
 import { useToastStore } from '../../store/toastStore';
-import { formatCurrency, formatNumberInput, parseNumberInput } from '../../lib/format';
+import { formatNumberInput, formatSalesPrice, parseNumberInput } from '../../lib/format';
 import { getItemsInStock } from '../../lib/stats';
 import { isEidCode } from '../../lib/scanCodes';
 import type { InventoryItem } from '../../types';
@@ -40,7 +40,7 @@ export default function AddSaleModal({ open, onClose }: { open: boolean; onClose
 
   function selectItem(item: InventoryItem) {
     setSelected(item);
-    setTotalAmount(item.sellingPrice.toLocaleString());
+    setTotalAmount(item.sellingPrice > 0 ? item.sellingPrice.toLocaleString() : '');
   }
 
   function handleSearchKeyDown(e: KeyboardEvent<HTMLInputElement>) {
@@ -80,6 +80,7 @@ export default function AddSaleModal({ open, onClose }: { open: boolean; onClose
   function submit() {
     if (!selected || !customerName.trim()) return;
     const total = parseNumberInput(totalAmount) || selected.sellingPrice;
+    if (!(total > 0)) return;
     takeOutItem({
       itemId: selected.id,
       customerName,
@@ -125,7 +126,7 @@ export default function AddSaleModal({ open, onClose }: { open: boolean; onClose
                 </div>
                 <Badge tone={conditionTone(item.condition)}>{item.condition}</Badge>
                 {item.simType && <Badge tone={simTypeTone(item.simType)}>{item.simType}</Badge>}
-                <span className="shrink-0 text-sm font-semibold text-ink">{formatCurrency(item.sellingPrice, currencySymbol)}</span>
+                <span className="shrink-0 text-sm font-semibold text-ink">{formatSalesPrice(item.sellingPrice, currencySymbol)}</span>
               </button>
             ))}
           </div>
@@ -163,8 +164,17 @@ export default function AddSaleModal({ open, onClose }: { open: boolean; onClose
             <Input value={customerPhone} onChange={(e) => setCustomerPhone(e.target.value)} placeholder="08012345678" />
           </FieldWrap>
           <div className="grid grid-cols-2 gap-4">
-            <FieldWrap label="Total price" hint={`Defaults to ${currencySymbol}${selected.sellingPrice.toLocaleString()}`}>
-              <NumberInput prefix={currencySymbol} value={totalAmount} onValueChange={(v) => setTotalAmount(formatNumberInput(v))} />
+            <FieldWrap
+              label="Total price"
+              required={!(selected.sellingPrice > 0)}
+              hint={selected.sellingPrice > 0 ? `Defaults to ${currencySymbol}${selected.sellingPrice.toLocaleString()}` : 'No set price: type the agreed price.'}
+            >
+              <NumberInput
+                prefix={currencySymbol}
+                value={totalAmount}
+                onValueChange={(v) => setTotalAmount(formatNumberInput(v))}
+                placeholder="Agreed price"
+              />
             </FieldWrap>
             <FieldWrap label="Amount paid now">
               <NumberInput prefix={currencySymbol} value={amountPaid} onValueChange={(v) => setAmountPaid(formatNumberInput(v))} />
@@ -181,7 +191,7 @@ export default function AddSaleModal({ open, onClose }: { open: boolean; onClose
             <Button variant="outline" icon={<X size={15} />} onClick={handleClose}>
               Cancel
             </Button>
-            <Button onClick={submit} disabled={!customerName.trim()}>
+            <Button onClick={submit} disabled={!customerName.trim() || !((parseNumberInput(totalAmount) || selected.sellingPrice) > 0)}>
               Record Sale
             </Button>
           </div>

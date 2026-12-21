@@ -223,8 +223,8 @@ export default function StockLineCard({
           <NumberInput prefix={currencySymbol} value={line.costPrice} onValueChange={(v) => set('costPrice', v)} placeholder="0" />
         </FieldWrap>
 
-        <FieldWrap label="Sales Price" required>
-          <NumberInput prefix={currencySymbol} value={line.sellingPrice} onValueChange={(v) => set('sellingPrice', v)} placeholder="0" />
+        <FieldWrap label="Sales Price (optional)" hint="Leave blank if there's no fixed price. You'll type the price when you sell.">
+          <NumberInput prefix={currencySymbol} value={line.sellingPrice} onValueChange={(v) => set('sellingPrice', v)} placeholder="No set price" />
         </FieldWrap>
         <FieldWrap label="Supplier" required>
           <Input value={line.supplier} onChange={(e) => set('supplier', e.target.value)} placeholder="e.g. Lagos Mega Supplies" />

@@ -6,7 +6,7 @@ import { useCatalogStore } from '../store/catalogStore';
 import { useSettingsStore } from '../store/settingsStore';
 import { useAuthStore } from '../store/authStore';
 import { useToastStore } from '../store/toastStore';
-import { formatCurrency } from '../lib/format';
+import { formatSalesPrice } from '../lib/format';
 import { getItemsInStock, getCompletedTransactions, getItemTransaction, sortInventoryForDisplay } from '../lib/stats';
 import { isEidCode } from '../lib/scanCodes';
 import { useBasePath, useIsStaffView } from '../lib/useBasePath';
@@ -234,7 +234,7 @@ export default function InventoryPage() {
                       <td className="px-5 py-3 font-mono text-xs text-ink-soft">{item.serialNumber || <span className="font-sans text-ink-faint">—</span>}</td>
                       <td className="px-5 py-3 text-ink-soft">{item.category}</td>
                       <td className="px-5 py-3 text-ink-soft">{item.color}</td>
-                      <td className="px-5 py-3 font-medium text-ink">{formatCurrency(item.sellingPrice, currencySymbol)}</td>
+                      <td className="px-5 py-3 font-medium text-ink">{formatSalesPrice(item.sellingPrice, currencySymbol)}</td>
                       <td className="px-5 py-3">
                         <Badge tone={itemStatusTone(item.status)}>{STATUS_LABEL[item.status]}</Badge>
                       </td>

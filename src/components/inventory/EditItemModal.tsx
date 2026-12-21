@@ -125,8 +125,13 @@ export default function EditItemModal({ item, onClose }: { item: InventoryItem |
         <FieldWrap label="Cost price" required>
           <NumberInput prefix={currencySymbol} value={String(form.costPrice.toLocaleString())} onValueChange={(v) => set('costPrice', parseNumberInput(formatNumberInput(v)))} />
         </FieldWrap>
-        <FieldWrap label="Sales price" required>
-          <NumberInput prefix={currencySymbol} value={String(form.sellingPrice.toLocaleString())} onValueChange={(v) => set('sellingPrice', parseNumberInput(formatNumberInput(v)))} />
+        <FieldWrap label="Sales price (optional)" hint="Leave blank if there's no fixed price.">
+          <NumberInput
+            prefix={currencySymbol}
+            value={form.sellingPrice > 0 ? form.sellingPrice.toLocaleString() : ''}
+            onValueChange={(v) => set('sellingPrice', parseNumberInput(formatNumberInput(v)))}
+            placeholder="No set price"
+          />
         </FieldWrap>
         <FieldWrap label="Supplier">
           <Input value={form.supplier} onChange={(e) => set('supplier', e.target.value)} />

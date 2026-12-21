@@ -91,7 +91,6 @@ function missingFor(line: DraftLine): string[] {
   if (!line.brand) missing.push('Brand');
   if (!line.name) missing.push('Item name');
   if (!(parseNumberInput(line.costPrice) > 0)) missing.push('Cost price');
-  if (!(parseNumberInput(line.sellingPrice) > 0)) missing.push('Sales price');
   if (!line.supplier.trim()) missing.push('Supplier');
   const many = line.quantity > 1;
   for (let i = 0; i < line.quantity; i++) {
