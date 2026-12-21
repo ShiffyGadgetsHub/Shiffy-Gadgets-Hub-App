@@ -5,6 +5,7 @@ import { useSettingsStore } from '../../store/settingsStore';
 import { useToastStore } from '../../store/toastStore';
 import { FieldWrap, Input, NumberInput, Select, SegmentedToggle, Textarea, UppercaseInput } from '../ui/Field';
 import ItemNameCombobox from '../ui/ItemNameCombobox';
+import ColorCombobox from '../ui/ColorCombobox';
 import { isImeiCode, isEidCode, isSerialCode } from '../../lib/scanCodes';
 import type { Condition, SimType } from '../../types';
 
@@ -46,7 +47,6 @@ export default function StockLineCard({
   const categories = useCatalogStore((s) => s.categories);
   const brandsFor = useCatalogStore((s) => s.brandsFor);
   const itemNamesFor = useCatalogStore((s) => s.itemNamesFor);
-  const colors = useCatalogStore((s) => s.colors);
   const currencySymbol = useSettingsStore((s) => s.settings.currencySymbol);
 
   function set<K extends keyof DraftLine>(key: K, value: DraftLine[K]) {
@@ -282,19 +282,16 @@ export default function StockLineCard({
                 placeholder={`IMEI number${line.quantity > 1 ? ` #${i + 1}` : ''}`}
                 className={missingCode(i) ? '!border-rose-400' : ''}
               />
-              <Select
+              <ColorCombobox
                 value={line.colors[i] ?? ''}
-                onChange={(e) => {
+                onChange={(color) => {
                   const next = [...line.colors];
-                  next[i] = e.target.value;
+                  next[i] = color;
                   set('colors', next);
                 }}
-              >
-                <option value="">Color{line.quantity > 1 ? ` #${i + 1}` : ''}</option>
-                {colors.map((c) => (
-                  <option key={c} value={c}>{c}</option>
-                ))}
-              </Select>
+                placeholder={`Color${line.quantity > 1 ? ` #${i + 1}` : ''}`}
+                invalid={showErrors && !line.colors[i]}
+              />
             </div>
           ))}
         </div>

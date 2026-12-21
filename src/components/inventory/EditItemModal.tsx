@@ -7,6 +7,7 @@ import { useCatalogStore } from '../../store/catalogStore';
 import { useAuthStore } from '../../store/authStore';
 import { useSettingsStore } from '../../store/settingsStore';
 import { formatNumberInput, parseNumberInput } from '../../lib/format';
+import ColorCombobox from '../ui/ColorCombobox';
 import type { Condition, InventoryItem, SimType } from '../../types';
 
 export default function EditItemModal({ item, onClose }: { item: InventoryItem | null; onClose: () => void }) {
@@ -14,7 +15,6 @@ export default function EditItemModal({ item, onClose }: { item: InventoryItem |
   const user = useAuthStore((s) => s.currentUser());
   const categories = useCatalogStore((s) => s.categories);
   const brandsFor = useCatalogStore((s) => s.brandsFor);
-  const colors = useCatalogStore((s) => s.colors);
   const currencySymbol = useSettingsStore((s) => s.settings.currencySymbol);
 
   const [form, setForm] = useState<InventoryItem | null>(null);
@@ -132,11 +132,7 @@ export default function EditItemModal({ item, onClose }: { item: InventoryItem |
           <Input value={form.supplier} onChange={(e) => set('supplier', e.target.value)} />
         </FieldWrap>
         <FieldWrap label="Color">
-          <Select value={form.color} onChange={(e) => set('color', e.target.value)}>
-            {colors.map((c) => (
-              <option key={c} value={c}>{c}</option>
-            ))}
-          </Select>
+          <ColorCombobox value={form.color} onChange={(c) => set('color', c)} />
         </FieldWrap>
         <div className="sm:col-span-2">
           <FieldWrap label="Note (optional)">
