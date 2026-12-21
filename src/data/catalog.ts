@@ -229,6 +229,7 @@ export const COLOR_PALETTE: { name: string; hex: string }[] = [
   { name: 'Crafted Black', hex: '#1b1b1d' }, // Galaxy Z Fold6 / Flip6
   { name: 'Cream', hex: '#f1e9d6' }, // Galaxy S23
   { name: 'Dark Blue', hex: '#1f3a68' },
+  { name: 'Dark Bronze', hex: '#5b4a3a' }, // Apple Watch Series 12
   { name: 'Dark Green', hex: '#24432f' },
   { name: 'Deep Blue', hex: '#2c3a55' }, // iPhone 17 Pro
   { name: 'Deep Purple', hex: '#594f63' }, // iPhone 14 Pro
@@ -269,6 +270,7 @@ export const COLOR_PALETTE: { name: string; hex: string }[] = [
   { name: 'Multicolor', hex: '#999999' },
   { name: 'Natural Titanium', hex: '#9b958c' }, // iPhone 15 Pro / 16 Pro
   { name: 'Navy', hex: '#1f2a4d' }, // Galaxy S25 / Fold6
+  { name: 'Night Blue', hex: '#26304a' }, // Apple Watch Series 12 Ceramic
   { name: 'Not Pink', hex: '#f0c9c4' }, // Pixel 4
   { name: 'Obsidian', hex: '#202124' }, // Google Pixel
   { name: 'Oh So Orange', hex: '#f28a3c' }, // Pixel 4
@@ -277,6 +279,7 @@ export const COLOR_PALETTE: { name: string; hex: string }[] = [
   { name: 'Orange', hex: '#f08a24' },
   { name: 'Pacific Blue', hex: '#2f4f66' }, // iPhone 12 Pro
   { name: 'Peach', hex: '#f4c2a8' }, // Galaxy Z Flip6 / A26
+  { name: 'Pearl White', hex: '#f1efea' }, // Apple Watch Series 12 Ceramic
   { name: 'Peony', hex: '#f2b8c6' }, // Pixel 9 / 9a
   { name: 'Phantom Black', hex: '#1a1a1c' }, // Galaxy S23 and older
   { name: 'Pink', hex: '#e8b4c0' },
@@ -284,6 +287,7 @@ export const COLOR_PALETTE: { name: string; hex: string }[] = [
   { name: 'Pistachio', hex: '#c3d6a0' }, // Pixel 11
   { name: 'Porcelain', hex: '#ece7df' }, // Google Pixel
   { name: 'Purple', hex: '#8a7ec8' },
+  { name: 'Radiant Gold', hex: '#d9b779' }, // Apple Watch Series 12 Titanium
   { name: 'Red', hex: '#c7342e' }, // (PRODUCT)RED, JBL
   { name: 'Rose', hex: '#e7b5b2' }, // Pixel 8
   { name: 'Rose Gold', hex: '#eecfc6' },

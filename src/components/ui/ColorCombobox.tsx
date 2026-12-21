@@ -1,10 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown, Search } from 'lucide-react';
+import { ChevronDown, Plus, Search } from 'lucide-react';
 import { useCatalogStore } from '../../store/catalogStore';
 import { COLOR_PALETTE } from '../../data/catalog';
 import { inputClass } from './Field';
 
 const HEX = new Map(COLOR_PALETTE.map((c) => [c.name, c.hex]));
+
+/** "dark  bronze" -> "Dark Bronze", so typed colors match the list's style. */
+function tidyColor(text: string): string {
+  return text
+    .trim()
+    .replace(/\s+/g, ' ')
+    .replace(/(^|[\s(/-])(\p{L})/gu, (_, sep: string, ch: string) => sep + ch.toUpperCase());
+}
 
 function Swatch({ name }: { name: string }) {
   const hex = HEX.get(name);
@@ -18,8 +26,8 @@ function Swatch({ name }: { name: string }) {
 
 /**
  * Searchable color picker: type part of a name ("ti", "blue", "pink") to
- * narrow the long list, then tap a color or press Enter. Only colors from
- * the list can be picked, so names stay consistent across stock.
+ * narrow the long list, then tap a color or press Enter. A color that is not
+ * on the list can still be used: the last option is "Use “<what you typed>”".
  */
 export default function ColorCombobox({
   value,
@@ -41,13 +49,21 @@ export default function ColorCombobox({
   const inputRef = useRef<HTMLInputElement>(null);
 
   const matches = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const q = query.trim().replace(/\s+/g, ' ').toLowerCase();
     if (!q) return colors;
     const starts = colors.filter((c) => c.toLowerCase().startsWith(q));
     const words = colors.filter((c) => !starts.includes(c) && c.toLowerCase().split(/[\s()/]+/).some((w) => w.startsWith(q)));
     const rest = colors.filter((c) => !starts.includes(c) && !words.includes(c) && c.toLowerCase().includes(q));
     return [...starts, ...words, ...rest];
   }, [colors, query]);
+
+  // Offer the typed text itself when it isn't already a color on the list.
+  const custom = useMemo(() => {
+    const typed = tidyColor(query);
+    if (!typed) return '';
+    return colors.some((c) => c.toLowerCase() === typed.toLowerCase()) ? '' : typed;
+  }, [colors, query]);
+  const options = custom ? [...matches, custom] : matches;
 
   useEffect(() => {
     if (!open) return;
@@ -109,14 +125,14 @@ export default function ColorCombobox({
             if (e.key === 'ArrowDown') {
               e.preventDefault();
               if (!open) openList();
-              else setActive((a) => Math.min(a + 1, matches.length - 1));
+              else setActive((a) => Math.min(a + 1, options.length - 1));
             } else if (e.key === 'ArrowUp') {
               e.preventDefault();
               setActive((a) => Math.max(a - 1, 0));
             } else if (e.key === 'Enter') {
               if (!open) return;
               e.preventDefault();
-              if (matches[active]) pick(matches[active]);
+              if (options[active]) pick(options[active]);
             } else if (e.key === 'Escape' && open) {
               e.stopPropagation();
               setOpen(false);
@@ -144,7 +160,6 @@ export default function ColorCombobox({
           role="listbox"
           className="absolute z-30 mt-1.5 max-h-60 w-full min-w-[220px] overflow-y-auto rounded-lg border border-line bg-surface-raised py-1 shadow-popover"
         >
-          {matches.length === 0 && <p className="px-3.5 py-3 text-sm text-ink-faint">No color matches "{query}".</p>}
           {matches.map((c, i) => (
             <button
               type="button"
@@ -166,6 +181,27 @@ export default function ColorCombobox({
               {c}
             </button>
           ))}
+          {custom && (
+            <button
+              type="button"
+              data-index={matches.length}
+              role="option"
+              aria-selected={false}
+              onMouseDown={(e) => {
+                e.preventDefault();
+                pick(custom);
+              }}
+              onMouseEnter={() => setActive(matches.length)}
+              className={`flex w-full items-center gap-2.5 border-t border-line px-3.5 py-2 text-left text-sm text-brand-600 dark:text-brand-400 ${
+                active === matches.length ? 'bg-surface' : ''
+              }`}
+            >
+              <Plus size={15} className="shrink-0" />
+              <span className="truncate">
+                {matches.length === 0 ? 'Not on the list? ' : ''}Use “{custom}”
+              </span>
+            </button>
+          )}
         </div>
       )}
     </div>
