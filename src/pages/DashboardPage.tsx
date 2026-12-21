@@ -113,7 +113,7 @@ export default function DashboardPage() {
             sublabel={
               settings.salesResetAt
                 ? `Reset on ${new Date(settings.salesResetAt).toLocaleDateString()} — restore anytime in Settings`
-                : `Stock on hand worth ${formatCurrency(stats.stockWorth, settings.currencySymbol)}`
+                : `Stock cost ${formatCurrency(stats.stockCost, settings.currencySymbol)}`
             }
             icon={TrendingUp}
             tone="emerald"

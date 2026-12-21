@@ -1,12 +1,12 @@
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { TrendingUp, Wallet, LineChart, Boxes, Search, Download, Wallet as WalletIcon, Undo2, Receipt } from 'lucide-react';
+import { TrendingUp, Wallet, LineChart, Boxes, Tag, Search, Download, Wallet as WalletIcon, Undo2, Receipt } from 'lucide-react';
 import { useInventoryStore } from '../store/inventoryStore';
 import { useCatalogStore } from '../store/catalogStore';
 import { useSettingsStore } from '../store/settingsStore';
 import { useAuthStore } from '../store/authStore';
 import { formatCurrency, formatDateTime, pendingDuration } from '../lib/format';
-import { getOutstandingBalance, getTotalSales, getProfit, getStockWorth } from '../lib/stats';
+import { getOutstandingBalance, getTotalSales, getProfit, getStockValue } from '../lib/stats';
 import { exportToExcel } from '../lib/export';
 import PageHeader from '../components/ui/PageHeader';
 import StatCard from '../components/ui/StatCard';
@@ -44,7 +44,7 @@ export default function TransactionsPage() {
       totalSales: getTotalSales(transactions),
       outstanding: getOutstandingBalance(transactions),
       profit: getProfit(items, transactions),
-      stockWorth: getStockWorth(items),
+      stock: getStockValue(items),
     }),
     [items, transactions]
   );
@@ -89,11 +89,22 @@ export default function TransactionsPage() {
     <div className="space-y-5">
       <PageHeader title="Transaction" subtitle="Every sale, release and return — with running balances." />
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5">
         <StatCard label="Total Sales" value={formatCurrency(stats.totalSales, currencySymbol)} icon={TrendingUp} tone="emerald" />
         <StatCard label="Outstanding Balance" value={formatCurrency(stats.outstanding, currencySymbol)} icon={Wallet} tone="rose" />
         <StatCard label="Profit" value={formatCurrency(stats.profit, currencySymbol)} icon={LineChart} tone="brand" />
-        <StatCard label="Stock on hand worth" value={formatCurrency(stats.stockWorth, currencySymbol)} icon={Boxes} tone="violet" />
+        <StatCard label="Stock cost" value={formatCurrency(stats.stock.cost, currencySymbol)} sublabel="What you paid for items in stock" icon={Boxes} tone="violet" />
+        <StatCard
+          label="Expected sales value"
+          value={formatCurrency(stats.stock.expected, currencySymbol)}
+          sublabel={
+            stats.stock.unpriced > 0
+              ? `Priced items only · ${stats.stock.unpriced} with no set price`
+              : 'Sales price of items in stock'
+          }
+          icon={Tag}
+          tone="emerald"
+        />
       </div>
 
       <Card>

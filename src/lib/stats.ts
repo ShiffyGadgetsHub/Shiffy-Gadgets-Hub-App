@@ -111,9 +111,20 @@ export function getTotalSales(transactions: Transaction[], resetAt?: string) {
   return counted.reduce((sum, t) => sum + t.totalAmount, 0);
 }
 
-export function getStockWorth(items: InventoryItem[]) {
-  // Items with no set sales price are counted at what they cost.
-  return getItemsInStock(items).reduce((sum, i) => sum + (i.sellingPrice > 0 ? i.sellingPrice : i.costPrice), 0);
+/**
+ * Value of the stock on hand, two ways:
+ * - cost: what the store paid for every item in stock (always exact);
+ * - expected: what the priced items should sell for. Items with no set
+ *   sales price are left out and counted in `unpriced`.
+ */
+export function getStockValue(items: InventoryItem[]) {
+  const inStock = getItemsInStock(items);
+  const priced = inStock.filter((i) => i.sellingPrice > 0);
+  return {
+    cost: inStock.reduce((sum, i) => sum + i.costPrice, 0),
+    expected: priced.reduce((sum, i) => sum + i.sellingPrice, 0),
+    unpriced: inStock.length - priced.length,
+  };
 }
 
 export function getProfit(items: InventoryItem[], transactions: Transaction[]) {
@@ -135,7 +146,7 @@ export function getDashboardStats(items: InventoryItem[], transactions: Transact
     outPending: pending.length,
     outstandingBalance: getOutstandingBalance(transactions),
     totalSales: getTotalSales(transactions, salesResetAt),
-    stockWorth: getStockWorth(items),
+    stockCost: getStockValue(items).cost,
     itemsSold: getCompletedTransactions(transactions).length,
     profit: getProfit(items, transactions),
   };
