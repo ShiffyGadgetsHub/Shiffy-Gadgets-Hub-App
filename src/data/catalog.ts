@@ -198,8 +198,10 @@ export const SEED_ITEM_NAMES: SeedItemName[] = [
 // JBL speakers, plus everyday colors. Alphabetical so it's quick to find in
 // the dropdown. Names match the maker's box label; hex values are approximate.
 export const COLOR_PALETTE: { name: string; hex: string }[] = [
+  { name: 'Aloe', hex: '#c5dfb8' }, // Pixel 8a
   { name: 'Alpine Green', hex: '#576856' }, // iPhone 13 Pro
   { name: 'Amber Yellow', hex: '#e9c46a' }, // Galaxy S24
+  { name: 'Barely Blue', hex: '#c9dbe8' }, // Pixel 4a
   { name: 'Bay', hex: '#a7c4e0' }, // Pixel 8 Pro
   { name: 'Beige', hex: '#d8c8b0' },
   { name: 'Berry', hex: '#9c3d5a' }, // Pixel 10a
@@ -212,9 +214,13 @@ export const COLOR_PALETTE: { name: string; hex: string }[] = [
   { name: 'Bronze', hex: '#a97142' },
   { name: 'Brown', hex: '#7a5236' },
   { name: 'Burgundy', hex: '#5e1f2b' }, // iPhone 18 Pro
+  { name: 'Canyon', hex: '#e9a283' }, // Pixel 11 Pro
+  { name: 'Chalk', hex: '#ece9e1' }, // Pixel 6a
   { name: 'Champagne', hex: '#e9dcc3' },
-  { name: 'Charcoal', hex: '#36393f' },
+  { name: 'Charcoal', hex: '#36393f' }, // Pixel 6a / 7a
+  { name: 'Clearly White', hex: '#f3f3f1' }, // Pixel 4
   { name: 'Cloud White', hex: '#f2f1ec' }, // iPhone Air
+  { name: 'Cloudy White', hex: '#efeee8' }, // Pixel 6 Pro
   { name: 'Cobalt Violet', hex: '#5b4b8a' }, // Galaxy S24 / S26 Ultra
   { name: 'Copper', hex: '#b87333' },
   { name: 'Coral', hex: '#ff6e5a' }, // iPhone XR
@@ -227,19 +233,22 @@ export const COLOR_PALETTE: { name: string; hex: string }[] = [
   { name: 'Deep Blue', hex: '#2c3a55' }, // iPhone 17 Pro
   { name: 'Deep Purple', hex: '#594f63' }, // iPhone 14 Pro
   { name: 'Desert Titanium', hex: '#b3987a' }, // iPhone 16 Pro
-  { name: 'Fog', hex: '#c9ccd0' }, // Pixel 10a
-  { name: 'Frost', hex: '#d8e2ea' }, // Pixel 10
+  { name: 'Fog', hex: '#c9ccd0' }, // Pixel 10a / 11 Pro
+  { name: 'Frost', hex: '#d8e2ea' }, // Pixel 10 / 11
   { name: 'Glacier', hex: '#d9e4ea' }, // iPhone 18 Pro
   { name: 'Gold', hex: '#e8d2a6' },
   { name: 'Graphite', hex: '#4a4a4c' }, // iPhone 12 Pro / 13 Pro, Galaxy A56
   { name: 'Gray', hex: '#8e8e93' },
   { name: 'Green', hex: '#3f6b4f' },
   { name: 'Hazel', hex: '#8f9584' }, // Pixel 8 / 9 Pro
+  { name: 'Hibiscus', hex: '#e0457b' }, // Pixel 11
   { name: 'Icy Blue', hex: '#bcd5ea' }, // Galaxy S25
   { name: 'Indigo', hex: '#3e4a8c' }, // Pixel 10
   { name: 'Iris', hex: '#8b86c9' }, // Pixel 9a
   { name: 'Jade', hex: '#9cc5a8' }, // Pixel 10 Pro
   { name: 'Jet Black', hex: '#0b0b0c' }, // iPhone 7, Galaxy Z Fold7 / Flip7
+  { name: 'Just Black', hex: '#1e1e20' }, // Pixel 4 / 5
+  { name: 'Kinda Coral', hex: '#f2a48b' }, // Pixel 6
   { name: 'Lavender', hex: '#c9b8e0' }, // iPhone 17, Galaxy A36, Pixel 10a
   { name: 'Lemon', hex: '#f3e48a' }, // Galaxy A55
   { name: 'Lemongrass', hex: '#d4d98a' }, // Pixel 10
@@ -256,11 +265,14 @@ export const COLOR_PALETTE: { name: string; hex: string }[] = [
   { name: 'Mint', hex: '#bfe3d0' }, // Galaxy S25 / Z Fold7 / Flip7
   { name: 'Mist Blue', hex: '#a9bfd6' }, // iPhone 17
   { name: 'Moonstone', hex: '#8a93a0' }, // Pixel 10 Pro
+  { name: 'Mostly Black', hex: '#232326' }, // Pixel 5a
   { name: 'Multicolor', hex: '#999999' },
   { name: 'Natural Titanium', hex: '#9b958c' }, // iPhone 15 Pro / 16 Pro
   { name: 'Navy', hex: '#1f2a4d' }, // Galaxy S25 / Fold6
+  { name: 'Not Pink', hex: '#f0c9c4' }, // Pixel 4
   { name: 'Obsidian', hex: '#202124' }, // Google Pixel
-  { name: 'Olive', hex: '#6b6b3a' }, // Galaxy A56
+  { name: 'Oh So Orange', hex: '#f28a3c' }, // Pixel 4
+  { name: 'Olive', hex: '#6b6b3a' }, // Galaxy A56, Pixel 11 Pro / Pro Fold
   { name: 'Onyx Black', hex: '#1d1d1f' }, // Galaxy S24
   { name: 'Orange', hex: '#f08a24' },
   { name: 'Pacific Blue', hex: '#2f4f66' }, // iPhone 12 Pro
@@ -269,22 +281,29 @@ export const COLOR_PALETTE: { name: string; hex: string }[] = [
   { name: 'Phantom Black', hex: '#1a1a1c' }, // Galaxy S23 and older
   { name: 'Pink', hex: '#e8b4c0' },
   { name: 'Pink Gold', hex: '#e9c7bd' }, // Galaxy S25 / S26 Ultra
+  { name: 'Pistachio', hex: '#c3d6a0' }, // Pixel 11
   { name: 'Porcelain', hex: '#ece7df' }, // Google Pixel
   { name: 'Purple', hex: '#8a7ec8' },
   { name: 'Red', hex: '#c7342e' }, // (PRODUCT)RED, JBL
   { name: 'Rose', hex: '#e7b5b2' }, // Pixel 8
   { name: 'Rose Gold', hex: '#eecfc6' },
   { name: 'Rose Quartz', hex: '#f1cfcc' }, // Pixel 9 Pro
-  { name: 'Sage', hex: '#aebba2' }, // iPhone 17
+  { name: 'Sage', hex: '#aebba2' }, // iPhone 17, Pixel 6a
+  { name: 'Sea', hex: '#a8d3d6' }, // Pixel 7a
   { name: 'Sierra Blue', hex: '#9bb5ce' }, // iPhone 13 Pro
   { name: 'Silver', hex: '#d6d8db' },
   { name: 'Silver Shadow', hex: '#b8bbbf' }, // Galaxy S25 / S26 Ultra / Fold7
   { name: 'Sky Blue', hex: '#bcd3e8' }, // iPhone Air, Galaxy S26 Ultra
+  { name: 'Snow', hex: '#f4f4f2' }, // Pixel 7 / 7a
   { name: 'Soft Pink', hex: '#f1d4d6' }, // iPhone 17e
+  { name: 'Sorta Sage', hex: '#b9c9b0' }, // Pixel 5
+  { name: 'Sorta Seafoam', hex: '#bfe0cf' }, // Pixel 6
+  { name: 'Sorta Sunny', hex: '#f3e3a1' }, // Pixel 6 Pro
   { name: 'Space Black', hex: '#2e2c2e' }, // iPhone 14 Pro / Air
   { name: 'Space Gray', hex: '#4b4c50' },
   { name: 'Squad (Camo)', hex: '#5b6247' }, // JBL
   { name: 'Starlight', hex: '#ece6dd' }, // iPhone 13 / 14
+  { name: 'Stormy Black', hex: '#2b2d31' }, // Pixel 6 / 6 Pro
   { name: 'Teal', hex: '#5fb3b0' }, // iPhone 16, JBL
   { name: 'Titanium Black', hex: '#2f2f31' }, // Galaxy S24 / S25 Ultra
   { name: 'Titanium Gray', hex: '#7d7f82' }, // Galaxy S24 / S25 Ultra
