@@ -3,7 +3,8 @@ import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { Eye, EyeOff, LayoutDashboard, PackageSearch, Wallet, ShieldCheck, Users } from 'lucide-react';
 import { useAuthStore } from '../store/authStore';
 import { useSettingsStore } from '../store/settingsStore';
-import { setArea, getAccessKey, type Area } from '../lib/area';
+import { setArea, hasLoginAccess, type Area } from '../lib/area';
+import { useAppManifest } from '../lib/appManifest';
 import { Input, Label } from '../components/ui/Field';
 import Button from '../components/ui/Button';
 import logoMark from '../assets/logo-mark.png';
@@ -47,8 +48,9 @@ export default function LoginPage({ area }: { area: Area }) {
 
   // Not published anywhere — keeps casual visitors/bots/search engines from
   // ever seeing this form exists. Doesn't replace real auth, just obscurity.
-  const requiredKey = getAccessKey(area);
-  if (requiredKey && searchParams.get('key') !== requiredKey) return <Navigate to="/" replace />;
+  const allowed = hasLoginAccess(area, searchParams.get('key'));
+  useAppManifest(allowed ? area : null);
+  if (!allowed) return <Navigate to="/" replace />;
 
   if (currentUserId) return <Navigate to={currentUser?.role === 'admin' ? '/admin' : '/staff'} replace />;
 

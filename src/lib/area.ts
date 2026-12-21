@@ -46,3 +46,31 @@ export function getAccessKey(area: Area): string | undefined {
 export function loginPathFor(area: Area): string {
   return area === 'staff' ? '/staff/login' : '/admin/login';
 }
+
+const DEVICE_KEY_PREFIX = 'shiffy-access-';
+
+/**
+ * Whether this visit may see the `area` login form: either the URL carries
+ * the right key, or this device has opened a correctly-keyed link before.
+ * Remembering it per device is what lets the installed home-screen app
+ * show the login form again after logging out (it has no address bar to
+ * paste the link into). It never reveals the key to a device that hasn't
+ * already been given it.
+ */
+export function hasLoginAccess(area: Area, urlKey: string | null): boolean {
+  const required = getAccessKey(area);
+  if (!required) return true;
+  if (urlKey === required) {
+    try {
+      localStorage.setItem(DEVICE_KEY_PREFIX + area, required);
+    } catch {
+      /* storage unavailable — the URL key still works this time */
+    }
+    return true;
+  }
+  try {
+    return localStorage.getItem(DEVICE_KEY_PREFIX + area) === required;
+  } catch {
+    return false;
+  }
+}

@@ -7,6 +7,7 @@ import { useUIStore } from '../../store/uiStore';
 import { useBasePath } from '../../lib/useBasePath';
 import WelcomeTour from '../../tour/WelcomeTour';
 import { useTourStore } from '../../tour/tourStore';
+import { useAppManifest } from '../../lib/appManifest';
 
 export default function AppLayout() {
   const collapsed = useUIStore((s) => s.sidebarCollapsed);
@@ -16,6 +17,7 @@ export default function AppLayout() {
   const { pathname } = useLocation();
   const onDashboard = pathname === base || pathname === `${base}/`;
   const offerWelcome = useTourStore((s) => s.offerWelcome);
+  useAppManifest(base === '/staff' ? 'staff' : 'admin');
 
   // First visit to the dashboard on this browser → welcome popup.
   useEffect(() => {

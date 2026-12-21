@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { Menu, Search, Bell, ChevronDown, User, Settings as SettingsIcon, LogOut, CircleHelp } from 'lucide-react';
+import { Menu, Search, Bell, ChevronDown, User, Settings as SettingsIcon, LogOut, CircleHelp, Smartphone } from 'lucide-react';
 import ThemeToggle from '../ui/ThemeToggle';
 import Avatar from '../ui/Avatar';
 import { useAuthStore } from '../../store/authStore';
@@ -9,6 +9,8 @@ import { timeAgo } from '../../lib/format';
 import { useBasePath } from '../../lib/useBasePath';
 import { useMyInbox } from '../../lib/useMyInbox';
 import { useTourStore } from '../../tour/tourStore';
+import InstallAppModal from './InstallAppModal';
+import { isRunningAsApp, promptInstall } from '../../lib/appManifest';
 
 export default function Header({ onOpenMobileNav }: { onOpenMobileNav: () => void }) {
   const navigate = useNavigate();
@@ -24,6 +26,8 @@ export default function Header({ onOpenMobileNav }: { onOpenMobileNav: () => voi
   const [notifOpen, setNotifOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [search, setSearch] = useState('');
+  const [installHelpOpen, setInstallHelpOpen] = useState(false);
+  const [installed] = useState(isRunningAsApp);
   const notifRef = useRef<HTMLDivElement>(null);
   const profileRef = useRef<HTMLDivElement>(null);
 
@@ -40,6 +44,12 @@ export default function Header({ onOpenMobileNav }: { onOpenMobileNav: () => voi
     // The tour walks through the dashboard, so go there first.
     if (pathname !== base && pathname !== `${base}/`) navigate(base);
     startTour();
+  }
+
+  async function installApp() {
+    setProfileOpen(false);
+    // Use the browser's own install dialog where there is one, else show the steps.
+    if (!(await promptInstall())) setInstallHelpOpen(true);
   }
 
   function submitSearch(e: React.FormEvent) {
@@ -144,6 +154,11 @@ export default function Header({ onOpenMobileNav }: { onOpenMobileNav: () => voi
               <Link to={`${base}/settings`} onClick={() => setProfileOpen(false)} className="flex items-center gap-2.5 px-4 py-2 text-sm text-ink hover:bg-surface">
                 <SettingsIcon size={15} /> Settings
               </Link>
+              {!installed && (
+                <button onClick={installApp} className="flex w-full items-center gap-2.5 px-4 py-2 text-left text-sm text-ink hover:bg-surface">
+                  <Smartphone size={15} /> Install app
+                </button>
+              )}
               <Link to="/logout" onClick={() => setProfileOpen(false)} className="flex items-center gap-2.5 px-4 py-2 text-sm text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-500/10">
                 <LogOut size={15} /> Log out
               </Link>
@@ -151,6 +166,7 @@ export default function Header({ onOpenMobileNav }: { onOpenMobileNav: () => voi
           )}
         </div>
       </div>
+      <InstallAppModal open={installHelpOpen} onClose={() => setInstallHelpOpen(false)} />
     </header>
   );
 }
