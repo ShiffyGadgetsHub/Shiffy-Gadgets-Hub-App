@@ -79,18 +79,27 @@ function unitHasCode(line: DraftLine, i: number) {
   return Boolean((line.serials[i] ?? '').trim() || (line.imeis[i] ?? '').trim());
 }
 
-function isLineValid(line: DraftLine): boolean {
-  return Boolean(
-    line.category &&
-      line.brand &&
-      line.name &&
-      line.supplier.trim() &&
-      parseNumberInput(line.costPrice) > 0 &&
-      parseNumberInput(line.sellingPrice) > 0 &&
-      line.colors.every((c) => c.trim().length > 0) &&
-      line.serials.every((_, i) => unitHasCode(line, i)) &&
-      (line.category !== 'Phones' || line.simType)
-  );
+/** Phones default to eSIM, which is what the SIM toggle shows until changed. */
+function simTypeFor(line: DraftLine) {
+  return line.category === 'Phones' ? line.simType ?? 'eSIM' : undefined;
+}
+
+/** Exactly what's still missing on a line, in the order the fields appear. */
+function missingFor(line: DraftLine): string[] {
+  const missing: string[] = [];
+  if (!line.category) missing.push('Category');
+  if (!line.brand) missing.push('Brand');
+  if (!line.name) missing.push('Item name');
+  if (!(parseNumberInput(line.costPrice) > 0)) missing.push('Cost price');
+  if (!(parseNumberInput(line.sellingPrice) > 0)) missing.push('Sales price');
+  if (!line.supplier.trim()) missing.push('Supplier');
+  const many = line.quantity > 1;
+  for (let i = 0; i < line.quantity; i++) {
+    const unit = many ? ` for unit #${i + 1}` : '';
+    if (!unitHasCode(line, i)) missing.push(`Serial number or IMEI${unit}`);
+    if (!(line.colors[i] ?? '').trim()) missing.push(`Color${unit}`);
+  }
+  return missing;
 }
 
 export default function AddStockPage() {
@@ -135,7 +144,8 @@ export default function AddStockPage() {
     };
   }, [draftKey]);
 
-  const allValid = lines.every(isLineValid);
+  const missingByLine = lines.map(missingFor);
+  const allValid = missingByLine.every((m) => m.length === 0);
   const dirty = lines.some(hasContent);
 
   function discardAndLeave() {
@@ -154,7 +164,12 @@ export default function AddStockPage() {
 
   async function submit() {
     setAttempted(true);
-    if (!allValid || saving) return;
+    if (!allValid) {
+      // Bring the "please fill in" list into view (it can be off-screen on phones).
+      window.setTimeout(() => document.getElementById('add-stock-missing')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 0);
+      return;
+    }
+    if (saving) return;
     setSaving(true);
     const ok = await addStock(
       lines.map((l) => ({
@@ -162,7 +177,7 @@ export default function AddStockPage() {
         brand: l.brand,
         name: l.name,
         condition: l.condition,
-        simType: l.simType,
+        simType: simTypeFor(l),
         costPrice: parseNumberInput(l.costPrice),
         sellingPrice: parseNumberInput(l.sellingPrice),
         supplier: l.supplier,
@@ -232,9 +247,19 @@ export default function AddStockPage() {
         </button>
 
         {attempted && !allValid && (
-          <p className="rounded-lg bg-rose-50 px-4 py-2.5 text-sm text-rose-600 dark:bg-rose-500/10">
-            Please complete every required field (category, brand, item name, color, supplier, prices, a serial number or IMEI for every unit, and SIM type for phones) on each line before continuing.
-          </p>
+          <div id="add-stock-missing" role="alert" className="rounded-lg bg-rose-50 px-4 py-3 text-sm text-rose-700 dark:bg-rose-500/10 dark:text-rose-300">
+            <p className="font-semibold">Not added yet. Please fill in:</p>
+            <ul className="mt-1.5 space-y-1">
+              {missingByLine.map((missing, i) =>
+                missing.length === 0 ? null : (
+                  <li key={lines[i].key}>
+                    {lines.length > 1 && <span className="font-medium">Item line {i + 1}: </span>}
+                    {missing.join(', ')}
+                  </li>
+                )
+              )}
+            </ul>
+          </div>
         )}
       </div>
 

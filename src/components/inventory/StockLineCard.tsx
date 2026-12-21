@@ -131,7 +131,16 @@ export default function StockLineCard({
           <ItemNameCombobox
             value={line.name}
             onTextChange={(text) => set('name', text)}
-            onSelect={(record) => onChange({ ...line, category: record.category, brand: record.brand, name: record.name })}
+            onSelect={(record) =>
+              onChange({
+                ...line,
+                category: record.category,
+                brand: record.brand,
+                name: record.name,
+                // Same as picking the category by hand: phones start on eSIM.
+                simType: record.category === 'Phones' ? line.simType ?? 'eSIM' : undefined,
+              })
+            }
           />
         </FieldWrap>
       </div>
