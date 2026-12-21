@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import { Trash2 } from 'lucide-react';
 import { useCatalogStore } from '../../store/catalogStore';
 import { useSettingsStore } from '../../store/settingsStore';
@@ -25,6 +25,8 @@ export interface DraftLine {
   notes: string;
 }
 
+const MAX_QUANTITY = 200;
+
 export default function StockLineCard({
   line,
   index,
@@ -48,8 +50,12 @@ export default function StockLineCard({
     onChange({ ...line, [key]: value });
   }
 
+  // Kept as text while typing so the box can be cleared and retyped
+  // (e.g. delete "1" and type "12") without snapping back to 1.
+  const [quantityText, setQuantityText] = useState(String(line.quantity));
+
   function setQuantity(q: number) {
-    const quantity = Math.max(1, q);
+    const quantity = Math.min(MAX_QUANTITY, Math.max(1, q));
     const serials = Array.from({ length: quantity }).map((_, i) => line.serials[i] ?? '');
     const imeis = Array.from({ length: quantity }).map((_, i) => line.imeis[i] ?? '');
     const colors = Array.from({ length: quantity }).map((_, i) => line.colors[i] ?? '');
@@ -182,10 +188,21 @@ export default function StockLineCard({
 
         <FieldWrap label="Quantity" required hint="Add more than one identical unit at once.">
           <Input
-            type="number"
-            min={1}
-            value={line.quantity}
-            onChange={(e) => setQuantity(Number(e.target.value) || 1)}
+            type="text"
+            inputMode="numeric"
+            pattern="[0-9]*"
+            value={quantityText}
+            onFocus={(e) => e.target.select()}
+            onChange={(e) => {
+              const digits = e.target.value.replace(/\D/g, '').slice(0, 3);
+              setQuantityText(digits);
+              if (digits && Number(digits) >= 1) setQuantity(Number(digits));
+            }}
+            onBlur={() => {
+              const q = Math.min(MAX_QUANTITY, Math.max(1, Number(quantityText) || 1));
+              setQuantityText(String(q));
+              if (q !== line.quantity) setQuantity(q);
+            }}
           />
         </FieldWrap>
         <FieldWrap label="Cost Price" required>
@@ -205,7 +222,7 @@ export default function StockLineCard({
           Serial number{line.quantity > 1 ? 's' : ''}, IMEI & Color {line.quantity > 1 ? `(${line.quantity} units)` : ''}
         </p>
         <p className="mb-3 text-[11px] text-ink-faint">
-          Click into a Serial Number field, then scan with a barcode scanner — each scan fills the field and jumps to the next.
+          Click into a Serial Number field, then scan with a barcode scanner. Each scan fills the field and jumps to that unit's IMEI, then to the next unit's serial number.
         </p>
         <div className="space-y-2.5">
           {Array.from({ length: line.quantity }).map((_, i) => (
@@ -227,8 +244,8 @@ export default function StockLineCard({
                     focusSerial(i);
                     return;
                   }
-                  if (i + 1 < line.quantity) focusSerial(i + 1);
-                  else focusImei(i);
+                  // Same unit's IMEI next, then on to the next unit's serial.
+                  focusImei(i);
                 }}
                 onBlur={() => validateSerial(i)}
                 placeholder={`Serial number${line.quantity > 1 ? ` #${i + 1}` : ''}`}

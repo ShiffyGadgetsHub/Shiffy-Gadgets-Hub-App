@@ -193,23 +193,53 @@ export const SEED_ITEM_NAMES: SeedItemName[] = [
   ...GENERIC_ACCESSORIES.map((name) => ({ category: 'Accessories', brand: 'Generic', name })),
 ];
 
+// Every iPhone finish from iPhone 11 to iPhone 18 Pro (plus Air and 17e),
+// alphabetical so it's quick to find in the dropdown. Names match Apple's,
+// with "(PRODUCT)RED" shortened to Red. Hex values are approximate swatches.
 export const COLOR_PALETTE: { name: string; hex: string }[] = [
+  { name: 'Alpine Green', hex: '#576856' }, // 13 Pro
   { name: 'Black', hex: '#1c1c1e' },
-  { name: 'White', hex: '#f5f5f7' },
-  { name: 'Midnight', hex: '#2b2d33' },
-  { name: 'Starlight', hex: '#ece6dd' },
-  { name: 'Silver', hex: '#d6d8db' },
-  { name: 'Space Gray', hex: '#4b4c50' },
-  { name: 'Natural Titanium', hex: '#9b958c' },
-  { name: 'Desert Titanium', hex: '#b3987a' },
-  { name: 'Graphite', hex: '#4a4a4c' },
-  { name: 'Gold', hex: '#e8d2a6' },
-  { name: 'Rose Gold', hex: '#eecfc6' },
+  { name: 'Black Titanium', hex: '#3b3b3d' }, // 15 Pro, 16 Pro
   { name: 'Blue', hex: '#3b63f0' },
+  { name: 'Blue Titanium', hex: '#3f4a5c' }, // 15 Pro
+  { name: 'Burgundy', hex: '#5e1f2b' }, // 18 Pro
+  { name: 'Cloud White', hex: '#f2f1ec' }, // Air
+  { name: 'Coral', hex: '#ff6e5a' }, // XR
+  { name: 'Cosmic Orange', hex: '#e8792b' }, // 17 Pro
+  { name: 'Deep Blue', hex: '#2c3a55' }, // 17 Pro
+  { name: 'Deep Purple', hex: '#594f63' }, // 14 Pro
+  { name: 'Desert Titanium', hex: '#b3987a' }, // 16 Pro
+  { name: 'Glacier', hex: '#d9e4ea' }, // 18 Pro
+  { name: 'Gold', hex: '#e8d2a6' },
+  { name: 'Graphite', hex: '#4a4a4c' }, // 12 Pro, 13 Pro
+  { name: 'Gray', hex: '#8e8e93' },
   { name: 'Green', hex: '#3f6b4f' },
-  { name: 'Purple', hex: '#8a7ec8' },
-  { name: 'Red', hex: '#c7342e' },
+  { name: 'Jet Black', hex: '#0b0b0c' }, // 7
+  { name: 'Lavender', hex: '#c9b8e0' }, // 17
+  { name: 'Light Gold', hex: '#e9dcc0' }, // Air
+  { name: 'Midnight', hex: '#2b2d33' }, // 13, 14
+  { name: 'Midnight Green', hex: '#4e5851' }, // 11 Pro
+  { name: 'Mist Blue', hex: '#a9bfd6' }, // 17
+  { name: 'Natural Titanium', hex: '#9b958c' }, // 15 Pro, 16 Pro
+  { name: 'Orange', hex: '#f08a24' },
+  { name: 'Pacific Blue', hex: '#2f4f66' }, // 12 Pro
   { name: 'Pink', hex: '#e8b4c0' },
+  { name: 'Purple', hex: '#8a7ec8' },
+  { name: 'Red', hex: '#c7342e' }, // (PRODUCT)RED
+  { name: 'Rose Gold', hex: '#eecfc6' },
+  { name: 'Sage', hex: '#aebba2' }, // 17
+  { name: 'Sierra Blue', hex: '#9bb5ce' }, // 13 Pro
+  { name: 'Silver', hex: '#d6d8db' },
+  { name: 'Sky Blue', hex: '#bcd3e8' }, // Air
+  { name: 'Soft Pink', hex: '#f1d4d6' }, // 17e
+  { name: 'Space Black', hex: '#2e2c2e' }, // 14 Pro, Air
+  { name: 'Space Gray', hex: '#4b4c50' },
+  { name: 'Starlight', hex: '#ece6dd' }, // 13, 14
+  { name: 'Teal', hex: '#5fb3b0' }, // 16
+  { name: 'Ultramarine', hex: '#5865d9' }, // 16
+  { name: 'White', hex: '#f5f5f7' },
+  { name: 'White Titanium', hex: '#e3e0da' }, // 15 Pro, 16 Pro
+  { name: 'Yellow', hex: '#f5d75e' },
 ];
 
 export function categoryToSlug(name: string): string {

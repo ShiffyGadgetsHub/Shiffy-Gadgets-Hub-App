@@ -242,7 +242,8 @@ interface InventoryState {
   loaded: boolean;
 
   loadAll: () => Promise<void>;
-  addStock: (lines: AddStockLine[], postedBy: string) => Promise<void>;
+  /** Resolves true once the stock is saved. */
+  addStock: (lines: AddStockLine[], postedBy: string) => Promise<boolean>;
   updateItem: (id: string, patch: Partial<InventoryItem>, editedBy: string) => Promise<void>;
   deleteItem: (id: string, deletedBy: string) => Promise<void>;
 
@@ -308,7 +309,7 @@ export const useInventoryStore = create<InventoryState>()((set, get) => ({
     const { data, error } = await supabase.from('inventory_items').insert(rows).select();
     if (error || !data) {
       announceError(error?.message ?? 'Could not add stock');
-      return;
+      return false;
     }
 
     const newItems = (data as ItemRow[]).map(mapItem);
@@ -320,6 +321,7 @@ export const useInventoryStore = create<InventoryState>()((set, get) => ({
       `${postedBy} added ${newItems.length} unit${newItems.length === 1 ? '' : 's'} of ${names.join(', ')}.`,
       postedBy
     );
+    return true;
   },
 
   updateItem: async (id, patch, editedBy) => {
