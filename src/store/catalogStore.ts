@@ -57,6 +57,25 @@ interface CatalogState {
   searchItemNames: (query: string) => ItemNameRecord[];
 }
 
+/**
+ * Supabase returns at most 1,000 rows per request, and the item catalog is
+ * bigger than that. Fetch a whole table page by page so nothing is cut off.
+ */
+async function fetchAllRows<T>(table: 'brands' | 'item_names'): Promise<{ data: T[] | null; error: unknown }> {
+  const PAGE = 1000;
+  const rows: T[] = [];
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await supabase
+      .from(table)
+      .select('*')
+      .order('id', { ascending: true })
+      .range(from, from + PAGE - 1);
+    if (error) return { data: null, error };
+    rows.push(...(data as T[]));
+    if (data.length < PAGE) return { data: rows, error: null };
+  }
+}
+
 export const useCatalogStore = create<CatalogState>()((set, get) => ({
   categories: [],
   brands: [],
@@ -73,13 +92,13 @@ export const useCatalogStore = create<CatalogState>()((set, get) => ({
     // brands/item_names that failed the first time pre-login.
     const [catRes, brandRes, itemRes] = await Promise.all([
       supabase.from('categories').select('*').order('created_on', { ascending: true }),
-      supabase.from('brands').select('*'),
-      supabase.from('item_names').select('*'),
+      fetchAllRows<BrandRow>('brands'),
+      fetchAllRows<ItemNameRow>('item_names'),
     ]);
     const patch: Partial<CatalogState> = {};
     if (!catRes.error) patch.categories = (catRes.data as CategoryRow[]).map(mapCategory);
-    if (!brandRes.error) patch.brands = (brandRes.data as BrandRow[]).map(mapBrand);
-    if (!itemRes.error) patch.itemNames = (itemRes.data as ItemNameRow[]).map(mapItemName);
+    if (!brandRes.error) patch.brands = brandRes.data!.map(mapBrand);
+    if (!itemRes.error) patch.itemNames = itemRes.data!.map(mapItemName);
     if (!catRes.error && !brandRes.error && !itemRes.error) patch.loaded = true;
     set(patch);
   },
