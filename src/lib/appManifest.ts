@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import type { Area } from './area';
 
 /**
@@ -34,6 +34,7 @@ interface BeforeInstallPromptEvent extends Event {
 }
 
 let deferredPrompt: BeforeInstallPromptEvent | null = null;
+let installedHere = false;
 const listeners = new Set<() => void>();
 
 if (typeof window !== 'undefined') {
@@ -44,13 +45,16 @@ if (typeof window !== 'undefined') {
   });
   window.addEventListener('appinstalled', () => {
     deferredPrompt = null;
+    installedHere = true;
     listeners.forEach((l) => l());
   });
 }
 
 export function onInstallAvailabilityChange(listener: () => void) {
   listeners.add(listener);
-  return () => listeners.delete(listener);
+  return () => {
+    listeners.delete(listener);
+  };
 }
 
 export function canPromptInstall() {
@@ -78,4 +82,50 @@ export function isRunningAsApp() {
 
 export function isIOS() {
   return /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+}
+
+/** Installed already: running as the app, or installed from this page just now. */
+export function isInstalled() {
+  return installedHere || isRunningAsApp();
+}
+
+export function useIsInstalled() {
+  return useSyncExternalStore(onInstallAvailabilityChange, isInstalled, () => false);
+}
+
+/**
+ * Everything an "Install app" button needs: `install()` opens the browser's
+ * own install dialog where there is one, otherwise the how-to steps
+ * (render <InstallAppModal open={helpOpen} onClose={closeHelp} />).
+ */
+export function useInstallApp() {
+  const installed = useIsInstalled();
+  const [helpOpen, setHelpOpen] = useState(false);
+  return {
+    installed,
+    helpOpen,
+    closeHelp: () => setHelpOpen(false),
+    install: async () => {
+      if (!(await promptInstall())) setHelpOpen(true);
+    },
+  };
+}
+
+// ── Dashboard install banner: once closed, it stays closed on this device ──
+const BANNER_DISMISSED_KEY = 'shiffy-install-banner-dismissed';
+
+export function isInstallBannerDismissed() {
+  try {
+    return localStorage.getItem(BANNER_DISMISSED_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function dismissInstallBanner() {
+  try {
+    localStorage.setItem(BANNER_DISMISSED_KEY, '1');
+  } catch {
+    /* ignore */
+  }
 }

@@ -6,6 +6,7 @@ import { useSettingsStore } from '../store/settingsStore';
 import { useUIStore } from '../store/uiStore';
 import { useIsStaffView } from '../lib/useBasePath';
 import logoMark from '../assets/logo-mark.png';
+import { isInstalled } from '../lib/appManifest';
 
 const MARGIN = 12; // keep the bubble this far from the screen edges
 const GAP = 14; // space between the highlight and the bubble
@@ -126,7 +127,10 @@ function TourOverlay() {
   const setMobileNavOpen = useUIStore((s) => s.setMobileNavOpen);
 
   const steps = useMemo<TourStep[]>(
-    () => TOUR_STEPS.filter((s) => !s.only || s.only === (isStaff ? 'staff' : 'admin')),
+    () =>
+      TOUR_STEPS.filter(
+        (s) => (!s.only || s.only === (isStaff ? 'staff' : 'admin')) && !(s.skipIfInstalled && isInstalled())
+      ),
     [isStaff]
   );
   const step = steps[Math.min(index, steps.length - 1)];
@@ -167,7 +171,7 @@ function TourOverlay() {
 
     const look = () => {
       if (cancelled) return;
-      const el = findTarget(step.target);
+      const el = findTarget(step.target) ?? (step.fallback && tries >= 3 ? findTarget(step.fallback) : null);
       // Give the page a few frames to render (e.g. the drawer opening, or
       // the dashboard mounting after "?" was pressed on another page).
       if (!el && tries++ < 20) {

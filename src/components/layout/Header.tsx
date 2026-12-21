@@ -10,7 +10,7 @@ import { useBasePath } from '../../lib/useBasePath';
 import { useMyInbox } from '../../lib/useMyInbox';
 import { useTourStore } from '../../tour/tourStore';
 import InstallAppModal from './InstallAppModal';
-import { isRunningAsApp, promptInstall } from '../../lib/appManifest';
+import { useInstallApp } from '../../lib/appManifest';
 
 export default function Header({ onOpenMobileNav }: { onOpenMobileNav: () => void }) {
   const navigate = useNavigate();
@@ -26,8 +26,7 @@ export default function Header({ onOpenMobileNav }: { onOpenMobileNav: () => voi
   const [notifOpen, setNotifOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [search, setSearch] = useState('');
-  const [installHelpOpen, setInstallHelpOpen] = useState(false);
-  const [installed] = useState(isRunningAsApp);
+  const { installed, install, helpOpen: installHelpOpen, closeHelp: closeInstallHelp } = useInstallApp();
   const notifRef = useRef<HTMLDivElement>(null);
   const profileRef = useRef<HTMLDivElement>(null);
 
@@ -46,10 +45,9 @@ export default function Header({ onOpenMobileNav }: { onOpenMobileNav: () => voi
     startTour();
   }
 
-  async function installApp() {
+  function installApp() {
     setProfileOpen(false);
-    // Use the browser's own install dialog where there is one, else show the steps.
-    if (!(await promptInstall())) setInstallHelpOpen(true);
+    install();
   }
 
   function submitSearch(e: React.FormEvent) {
@@ -138,7 +136,12 @@ export default function Header({ onOpenMobileNav }: { onOpenMobileNav: () => voi
         </div>
 
         <div className="relative pl-1" ref={profileRef}>
-          <button onClick={() => setProfileOpen((v) => !v)} className="flex items-center gap-2 rounded-lg py-1 pl-1 pr-2 hover:bg-surface">
+          <button
+            onClick={() => setProfileOpen((v) => !v)}
+            data-tour="profile-menu"
+            aria-label="Profile menu"
+            className="flex items-center gap-2 rounded-lg py-1 pl-1 pr-2 hover:bg-surface"
+          >
             <Avatar name={user?.name ?? 'Admin'} src={user?.avatar} size={34} />
             <span className="hidden text-left md:block">
               <span className="block text-sm font-semibold leading-tight text-ink">{user?.name}</span>
@@ -166,7 +169,7 @@ export default function Header({ onOpenMobileNav }: { onOpenMobileNav: () => voi
           )}
         </div>
       </div>
-      <InstallAppModal open={installHelpOpen} onClose={() => setInstallHelpOpen(false)} />
+      <InstallAppModal open={installHelpOpen} onClose={closeInstallHelp} />
     </header>
   );
 }

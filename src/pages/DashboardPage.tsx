@@ -26,6 +26,7 @@ import ProductIcon from '../components/ui/ProductIcon';
 import FilterSelect from '../components/ui/FilterSelect';
 import NewYearPromptModal from '../components/settings/NewYearPromptModal';
 import AddSaleModal from '../components/inventory/AddSaleModal';
+import InstallAppBanner from '../components/layout/InstallAppBanner';
 import { useBasePath, useIsStaffView } from '../lib/useBasePath';
 
 const AREA_COLOR = '#0a6cff';
@@ -71,6 +72,7 @@ export default function DashboardPage() {
   return (
     <div className="space-y-5">
       {!isStaff && <NewYearPromptModal />}
+      <InstallAppBanner />
       <Card className="flex flex-wrap items-center justify-between gap-4 bg-gradient-to-r from-brand-600 to-brand-700 text-white">
         <div data-tour="welcome">
           <p className="text-base font-semibold sm:text-lg">

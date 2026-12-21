@@ -1,10 +1,11 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
-import { Eye, EyeOff, LayoutDashboard, PackageSearch, Wallet, ShieldCheck, Users } from 'lucide-react';
+import { Eye, EyeOff, LayoutDashboard, PackageSearch, Wallet, ShieldCheck, Users, Smartphone } from 'lucide-react';
 import { useAuthStore } from '../store/authStore';
 import { useSettingsStore } from '../store/settingsStore';
 import { setArea, hasLoginAccess, type Area } from '../lib/area';
-import { useAppManifest } from '../lib/appManifest';
+import { useAppManifest, useInstallApp } from '../lib/appManifest';
+import InstallAppModal from '../components/layout/InstallAppModal';
 import { Input, Label } from '../components/ui/Field';
 import Button from '../components/ui/Button';
 import logoMark from '../assets/logo-mark.png';
@@ -35,6 +36,7 @@ export default function LoginPage({ area }: { area: Area }) {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const copy = COPY[area];
+  const installApp = useInstallApp();
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -165,6 +167,17 @@ export default function LoginPage({ area }: { area: Area }) {
               {loading ? 'Signing in…' : 'Sign in'}
             </Button>
           </form>
+
+          {!installApp.installed && (
+            <button
+              type="button"
+              onClick={installApp.install}
+              className="mx-auto mt-6 flex items-center gap-1.5 text-sm font-medium text-brand-500 hover:underline"
+            >
+              <Smartphone size={15} /> Install the app on this device
+            </button>
+          )}
+          <InstallAppModal open={installApp.helpOpen} onClose={installApp.closeHelp} />
         </div>
       </div>
     </div>

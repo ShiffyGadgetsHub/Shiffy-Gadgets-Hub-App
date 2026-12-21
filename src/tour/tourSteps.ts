@@ -9,6 +9,8 @@
  * - `nav: true`  — the target lives in the sidebar; on phones the tour opens
  *                  the menu drawer so it can be seen.
  * - `only`       — show the step only to admins or only to staff.
+ * - `fallback`   — target to use instead when `target` isn't on the page.
+ * - `skipIfInstalled` — leave the step out inside the installed app.
  */
 export interface TourStep {
   target: string;
@@ -16,6 +18,8 @@ export interface TourStep {
   text: string;
   nav?: boolean;
   only?: 'admin' | 'staff';
+  fallback?: string;
+  skipIfInstalled?: boolean;
 }
 
 export const TOUR_STEPS: TourStep[] = [
@@ -112,6 +116,13 @@ export const TOUR_STEPS: TourStep[] = [
     target: 'notifications-bell',
     title: 'Alerts',
     text: 'New messages appear here with a red count. Tap the bell for a quick preview.',
+  },
+  {
+    target: 'install-app',
+    fallback: 'profile-menu',
+    skipIfInstalled: true,
+    title: 'Install the app',
+    text: 'Put Shiffy on your home screen or desktop so it opens like an app, with no link to paste. You can also find Install app in your profile menu (your picture, top right) at any time.',
   },
   {
     target: 'tour-help',
