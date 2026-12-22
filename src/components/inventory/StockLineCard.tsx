@@ -5,6 +5,7 @@ import { useSettingsStore } from '../../store/settingsStore';
 import { useToastStore } from '../../store/toastStore';
 import { FieldWrap, Input, NumberInput, Select, SegmentedToggle, Textarea, UppercaseInput } from '../ui/Field';
 import ItemNameCombobox from '../ui/ItemNameCombobox';
+import SupplierCombobox from '../ui/SupplierCombobox';
 import ColorCombobox from '../ui/ColorCombobox';
 import { isImeiCode, isEidCode, isSerialCode } from '../../lib/scanCodes';
 import type { Condition, SimType } from '../../types';
@@ -230,7 +231,7 @@ export default function StockLineCard({
           <NumberInput prefix={currencySymbol} value={line.sellingPrice} onValueChange={(v) => set('sellingPrice', v)} placeholder="No set price" />
         </FieldWrap>
         <FieldWrap label="Supplier" required>
-          <Input value={line.supplier} onChange={(e) => set('supplier', e.target.value)} placeholder="e.g. Lagos Mega Supplies" />
+          <SupplierCombobox value={line.supplier} onChange={(v) => set('supplier', v)} />
         </FieldWrap>
       </div>
 
