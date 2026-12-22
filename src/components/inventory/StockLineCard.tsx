@@ -33,6 +33,7 @@ export default function StockLineCard({
   index,
   canRemove,
   showErrors = false,
+  duplicateFor,
   onChange,
   onRemove,
 }: {
@@ -41,6 +42,8 @@ export default function StockLineCard({
   canRemove: boolean;
   /** After a save attempt: highlight units that have neither a serial nor an IMEI. */
   showErrors?: boolean;
+  /** Why a unit's serial or IMEI can't be added (already in inventory / typed twice), shown right away. */
+  duplicateFor?: (unit: number, kind: 'serial' | 'imei') => string | null;
   onChange: (next: DraftLine) => void;
   onRemove: () => void;
 }) {
@@ -242,8 +245,12 @@ export default function StockLineCard({
           Click into a Serial Number field, then scan with a barcode scanner. Each scan fills the field and jumps to that unit's IMEI, then to the next unit's serial number.
         </p>
         <div className="space-y-2.5">
-          {Array.from({ length: line.quantity }).map((_, i) => (
-            <div key={i} className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+          {Array.from({ length: line.quantity }).map((_, i) => {
+            const serialDup = duplicateFor?.(i, 'serial') ?? null;
+            const imeiDup = duplicateFor?.(i, 'imei') ?? null;
+            return (
+            <div key={i}>
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
               <UppercaseInput
                 ref={(el) => {
                   serialRefs.current[i] = el;
@@ -266,7 +273,8 @@ export default function StockLineCard({
                 }}
                 onBlur={() => validateSerial(i)}
                 placeholder={`Serial number${line.quantity > 1 ? ` #${i + 1}` : ''}`}
-                className={missingCode(i) ? '!border-rose-400' : ''}
+                aria-invalid={Boolean(serialDup) || undefined}
+                className={missingCode(i) || serialDup ? '!border-rose-400' : ''}
               />
               <UppercaseInput
                 ref={(el) => {
@@ -289,7 +297,8 @@ export default function StockLineCard({
                 }}
                 onBlur={() => validateImei(i)}
                 placeholder={`IMEI number${line.quantity > 1 ? ` #${i + 1}` : ''}`}
-                className={missingCode(i) ? '!border-rose-400' : ''}
+                aria-invalid={Boolean(imeiDup) || undefined}
+                className={missingCode(i) || imeiDup ? '!border-rose-400' : ''}
               />
               <ColorCombobox
                 value={line.colors[i] ?? ''}
@@ -302,7 +311,14 @@ export default function StockLineCard({
                 invalid={showErrors && !line.colors[i]}
               />
             </div>
-          ))}
+            {[serialDup, imeiDup].filter(Boolean).map((msg) => (
+              <p key={msg} className="mt-1 text-xs font-medium text-rose-600 dark:text-rose-400">
+                {msg}
+              </p>
+            ))}
+            </div>
+            );
+          })}
         </div>
       </div>
 

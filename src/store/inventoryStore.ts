@@ -252,6 +252,30 @@ interface InventoryState {
   returnItem: (transactionId: string, returnedBy: string) => Promise<void>;
 }
 
+/**
+ * Supabase returns at most 1,000 rows per request. Fetch every page so a
+ * store with more than 1,000 units or sales still sees all of them.
+ */
+async function fetchAllPages<T>(
+  table: 'inventory_items' | 'transactions',
+  select: string,
+  orderBy: string
+): Promise<{ data: T[] | null; error: { message: string } | null }> {
+  const PAGE = 1000;
+  const rows: T[] = [];
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await supabase
+      .from(table)
+      .select(select)
+      .order(orderBy, { ascending: false })
+      .order('id', { ascending: true })
+      .range(from, from + PAGE - 1);
+    if (error) return { data: null, error };
+    rows.push(...(data as unknown as T[]));
+    if (data.length < PAGE) return { data: rows, error: null };
+  }
+}
+
 export const useInventoryStore = create<InventoryState>()((set, get) => ({
   items: [],
   transactions: [],
@@ -259,8 +283,8 @@ export const useInventoryStore = create<InventoryState>()((set, get) => ({
 
   loadAll: async () => {
     const [itemsRes, txnsRes] = await Promise.all([
-      supabase.from('inventory_items').select('*').order('date_added', { ascending: false }),
-      supabase.from('transactions').select('*, payments(*)').order('taken_date', { ascending: false }),
+      fetchAllPages<ItemRow>('inventory_items', '*', 'date_added'),
+      fetchAllPages<TxnRow>('transactions', '*, payments(*)', 'taken_date'),
     ]);
     if (itemsRes.error) {
       announceError(itemsRes.error.message);
@@ -271,8 +295,8 @@ export const useInventoryStore = create<InventoryState>()((set, get) => ({
       return;
     }
     set({
-      items: (itemsRes.data as ItemRow[]).map(mapItem),
-      transactions: (txnsRes.data as TxnRow[]).map(mapTxn),
+      items: itemsRes.data!.map(mapItem),
+      transactions: txnsRes.data!.map(mapTxn),
       loaded: true,
     });
     subscribeToInventoryRealtime(set);
@@ -308,7 +332,13 @@ export const useInventoryStore = create<InventoryState>()((set, get) => ({
 
     const { data, error } = await supabase.from('inventory_items').insert(rows).select();
     if (error || !data) {
-      announceError(error?.message ?? 'Could not add stock');
+      // 23505 = the database's no-duplicate rule (another device may have
+      // just added the same unit).
+      announceError(
+        error?.code === '23505'
+          ? 'Not added: a serial number or IMEI on this form is already in inventory. Nothing was saved, so check the codes and try again.'
+          : error?.message ?? 'Could not add stock'
+      );
       return false;
     }
 

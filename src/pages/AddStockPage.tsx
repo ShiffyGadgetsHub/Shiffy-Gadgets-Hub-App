@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowLeft, Plus, CloudCheck, RotateCcw } from 'lucide-react';
 import StockLineCard, { type DraftLine } from '../components/inventory/StockLineCard';
@@ -10,6 +10,7 @@ import { generateId } from '../lib/id';
 import { parseNumberInput } from '../lib/format';
 import { useBasePath } from '../lib/useBasePath';
 import ConfirmDialog from '../components/ui/ConfirmDialog';
+import type { InventoryItem } from '../types';
 
 function emptyLine(): DraftLine {
   return {
@@ -101,10 +102,55 @@ function missingFor(line: DraftLine): string[] {
   return missing;
 }
 
+type CodeKind = 'serial' | 'imei';
+/** "<line key>:<unit>:<serial|imei>" -> why that code can't be added. */
+type DuplicateMap = Map<string, string>;
+const dupKey = (lineKey: string, unit: number, kind: CodeKind) => `${lineKey}:${unit}:${kind}`;
+const normCode = (code: string | undefined) => (code ?? '').trim().toUpperCase();
+
+/**
+ * Serial numbers and IMEIs must be unique among units still in the store
+ * (in stock or out). A sold unit doesn't count, so a phone that was sold and
+ * bought back can be stocked again. A code is checked against both the
+ * serial and IMEI of existing items, in case it was scanned into the wrong box,
+ * and against every other unit on this form.
+ */
+function findDuplicates(lines: DraftLine[], items: InventoryItem[]): DuplicateMap {
+  const existing = new Map<string, InventoryItem>();
+  for (const item of items) {
+    if (item.status === 'sold') continue;
+    for (const code of [normCode(item.serialNumber), normCode(item.imei)]) {
+      if (code && !existing.has(code)) existing.set(code, item);
+    }
+  }
+  const result: DuplicateMap = new Map();
+  const seenOnForm = new Map<string, string>();
+  lines.forEach((line, li) => {
+    for (let i = 0; i < line.quantity; i++) {
+      for (const kind of ['serial', 'imei'] as const) {
+        const code = normCode(kind === 'serial' ? line.serials[i] : line.imeis[i]);
+        if (!code) continue;
+        const where = `${lines.length > 1 ? `line ${li + 1}, ` : ''}unit #${i + 1}`;
+        const found = existing.get(code);
+        if (found) {
+          const status = found.status === 'out' ? 'out with a customer' : 'in stock';
+          result.set(dupKey(line.key, i, kind), `${code} is already in inventory: ${found.name} (${status})`);
+        } else if (seenOnForm.has(code)) {
+          result.set(dupKey(line.key, i, kind), `${code} is entered twice (also on ${seenOnForm.get(code)})`);
+        } else {
+          seenOnForm.set(code, where);
+        }
+      }
+    }
+  });
+  return result;
+}
+
 export default function AddStockPage() {
   const navigate = useNavigate();
   const base = useBasePath();
   const addStock = useInventoryStore((s) => s.addStock);
+  const items = useInventoryStore((s) => s.items);
   const user = useAuthStore((s) => s.currentUser());
   const draftKey = DRAFT_PREFIX + (user?.id ?? 'anon');
   const [restored] = useState(() => loadDraft(draftKey));
@@ -144,7 +190,8 @@ export default function AddStockPage() {
   }, [draftKey]);
 
   const missingByLine = lines.map(missingFor);
-  const allValid = missingByLine.every((m) => m.length === 0);
+  const duplicates = useMemo(() => findDuplicates(lines, items), [lines, items]);
+  const allValid = missingByLine.every((m) => m.length === 0) && duplicates.size === 0;
   const dirty = lines.some(hasContent);
 
   function discardAndLeave() {
@@ -232,6 +279,7 @@ export default function AddStockPage() {
             index={i}
             canRemove={lines.length > 1}
             showErrors={attempted}
+            duplicateFor={(unit, kind) => duplicates.get(dupKey(line.key, unit, kind)) ?? null}
             onChange={(next) => setLines((ls) => ls.map((l) => (l.key === next.key ? next : l)))}
             onRemove={() => setLines((ls) => ls.filter((l) => l.key !== line.key))}
           />
@@ -247,17 +295,33 @@ export default function AddStockPage() {
 
         {attempted && !allValid && (
           <div id="add-stock-missing" role="alert" className="rounded-lg bg-rose-50 px-4 py-3 text-sm text-rose-700 dark:bg-rose-500/10 dark:text-rose-300">
-            <p className="font-semibold">Not added yet. Please fill in:</p>
-            <ul className="mt-1.5 space-y-1">
-              {missingByLine.map((missing, i) =>
-                missing.length === 0 ? null : (
-                  <li key={lines[i].key}>
-                    {lines.length > 1 && <span className="font-medium">Item line {i + 1}: </span>}
-                    {missing.join(', ')}
-                  </li>
-                )
-              )}
-            </ul>
+            {missingByLine.some((m) => m.length > 0) && (
+              <>
+                <p className="font-semibold">Not added yet. Please fill in:</p>
+                <ul className="mt-1.5 space-y-1">
+                  {missingByLine.map((missing, i) =>
+                    missing.length === 0 ? null : (
+                      <li key={lines[i].key}>
+                        {lines.length > 1 && <span className="font-medium">Item line {i + 1}: </span>}
+                        {missing.join(', ')}
+                      </li>
+                    )
+                  )}
+                </ul>
+              </>
+            )}
+            {duplicates.size > 0 && (
+              <>
+                <p className={`font-semibold ${missingByLine.some((m) => m.length > 0) ? 'mt-3' : ''}`}>
+                  Not added: duplicate serial number / IMEI. Remove or fix:
+                </p>
+                <ul className="mt-1.5 list-disc space-y-1 pl-5">
+                  {[...duplicates.values()].map((msg) => (
+                    <li key={msg}>{msg}</li>
+                  ))}
+                </ul>
+              </>
+            )}
           </div>
         )}
       </div>
