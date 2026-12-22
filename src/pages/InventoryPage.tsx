@@ -105,10 +105,17 @@ export default function InventoryPage() {
         item.name.toLowerCase().includes(q) ||
         item.serialNumber.toLowerCase().includes(q) ||
         (item.imei ?? '').toLowerCase().includes(q) ||
-        (txn?.customerName ?? '').toLowerCase().includes(q)
+        (txn?.customerName ?? '').toLowerCase().includes(q) ||
+        item.supplier.toLowerCase().includes(q)
       );
     });
   }, [items, transactions, search, category, condition, simType, status]);
+
+  // When searching by supplier, say so above the table and show the supplier
+  // under each item; otherwise the table looks exactly as before.
+  const searchQ = search.trim().toLowerCase();
+  const supplierMatches = searchQ ? filtered.filter((i) => i.supplier.toLowerCase().includes(searchQ)) : [];
+  const matchedSuppliers = [...new Set(supplierMatches.map((i) => i.supplier.trim()))];
 
   return (
     <div className="space-y-5">
@@ -128,7 +135,7 @@ export default function InventoryPage() {
               value={search}
               onChange={(e) => setSearchValue(e.target.value)}
               onKeyDown={handleSearchKeyDown}
-              placeholder="Search or scan name, serial, IMEI or customer…"
+              placeholder="Search or scan name, serial, IMEI, customer or supplier…"
               className="h-10 w-full rounded-lg border border-line bg-surface-soft pl-9 pr-3 text-sm text-ink outline-none focus:border-brand-400"
             />
           </div>
@@ -164,6 +171,17 @@ export default function InventoryPage() {
           </div>
         </div>
       </Card>
+
+      {supplierMatches.length > 0 && (
+        <p className="-mt-2 px-1 text-sm text-ink-soft">
+          <span className="font-semibold text-ink">{supplierMatches.length}</span>{' '}
+          {supplierMatches.length === 1 ? 'item' : 'items'} taken from{' '}
+          <span className="font-semibold text-ink">
+            {matchedSuppliers.length <= 3 ? matchedSuppliers.join(', ') : `${matchedSuppliers.length} suppliers`}
+          </span>
+          {supplierMatches.length !== filtered.length && ` · ${filtered.length - supplierMatches.length} other matches`}
+        </p>
+      )}
 
       {filtered.length === 0 ? (
         <EmptyState icon={PackageX} title="No items found" message="Try adjusting your search or filters, or add new stock to get started." />
@@ -221,7 +239,12 @@ export default function InventoryPage() {
                           <ProductIcon category={item.category} size="sm" />
                           <div className="min-w-0">
                             <p className="truncate text-sm font-medium text-ink hover:text-brand-500">{item.name}</p>
-                            <p className="text-xs text-ink-faint">{item.brand}</p>
+                            <p className="text-xs text-ink-faint">
+                              {item.brand}
+                              {searchQ && item.supplier.toLowerCase().includes(searchQ) && (
+                                <span className="text-brand-600 dark:text-brand-400"> · from {item.supplier}</span>
+                              )}
+                            </p>
                           </div>
                         </button>
                       </td>
