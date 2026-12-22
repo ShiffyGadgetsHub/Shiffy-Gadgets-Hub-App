@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   Menu,
   X,
@@ -19,10 +20,12 @@ import {
   BadgeCheck,
   Handshake,
   Clock3,
+  LogIn,
 } from 'lucide-react';
 import { useSettingsStore } from '../store/settingsStore';
 import { useCatalogStore } from '../store/catalogStore';
 import { whatsappLink } from '../lib/whatsapp';
+import { staffLoginHref } from '../lib/area';
 import logoFull from '../assets/logo-full.png';
 import logoMark from '../assets/logo-mark.png';
 
@@ -99,11 +102,18 @@ export default function LandingPage() {
             ))}
           </nav>
 
+          <Link
+            to={staffLoginHref()}
+            className="ml-auto hidden items-center gap-1.5 rounded-lg border border-[#d7d9e3] px-4 py-2 text-sm font-medium text-[#171a2b] transition-colors hover:bg-black/5 md:flex"
+          >
+            <LogIn size={15} /> Staff login
+          </Link>
+
           <a
             href={chatLink}
             target="_blank"
             rel="noreferrer"
-            className="ml-auto hidden items-center gap-1.5 rounded-lg bg-[#171a2b] px-4 py-2 text-sm font-medium text-white transition-opacity hover:opacity-90 md:flex"
+            className="hidden items-center gap-1.5 rounded-lg bg-[#171a2b] px-4 py-2 text-sm font-medium text-white transition-opacity hover:opacity-90 md:flex"
           >
             Chat with us
           </a>
@@ -129,6 +139,13 @@ export default function LandingPage() {
               >
                 Chat with us
               </a>
+              <Link
+                to={staffLoginHref()}
+                onClick={() => setNavOpen(false)}
+                className="flex items-center justify-center gap-1.5 rounded-lg border border-[#d7d9e3] px-4 py-2.5 text-sm font-medium text-[#171a2b]"
+              >
+                <LogIn size={15} /> Staff login
+              </Link>
             </nav>
           </div>
         )}
@@ -354,8 +371,13 @@ export default function LandingPage() {
               </nav>
             </div>
           </div>
-          <div className="mt-10 border-t border-[#e7e8f0] pt-6 text-xs text-[#9598a8]">
-            © {new Date().getFullYear()} {settings.storeName}. All rights reserved.
+          <div className="mt-10 flex flex-wrap items-center justify-between gap-3 border-t border-[#e7e8f0] pt-6 text-xs text-[#9598a8]">
+            <span>
+              © {new Date().getFullYear()} {settings.storeName}. All rights reserved.
+            </span>
+            <Link to={staffLoginHref()} className="inline-flex items-center gap-1 font-medium text-[#5b6072] hover:text-[#171a2b]">
+              <LogIn size={13} /> Staff login
+            </Link>
           </div>
         </div>
       </footer>

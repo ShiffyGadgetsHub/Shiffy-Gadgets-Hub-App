@@ -1,9 +1,9 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { Eye, EyeOff, LayoutDashboard, PackageSearch, Wallet, ShieldCheck, Users, Smartphone } from 'lucide-react';
 import { useAuthStore } from '../store/authStore';
 import { useSettingsStore } from '../store/settingsStore';
-import { setArea, hasLoginAccess, type Area } from '../lib/area';
+import { setArea, hasLoginAccess, staffLoginHref, type Area } from '../lib/area';
 import { useAppManifest, useInstallApp } from '../lib/appManifest';
 import InstallAppModal from '../components/layout/InstallAppModal';
 import { Input, Label } from '../components/ui/Field';
@@ -167,6 +167,15 @@ export default function LoginPage({ area }: { area: Area }) {
               {loading ? 'Signing in…' : 'Sign in'}
             </Button>
           </form>
+
+          {area === 'admin' && (
+            <p className="mt-5 text-center text-sm text-ink-soft">
+              Staff?{' '}
+              <Link to={staffLoginHref()} className="font-semibold text-brand-500 hover:underline">
+                Staff login here
+              </Link>
+            </p>
+          )}
 
           {!installApp.installed && (
             <button

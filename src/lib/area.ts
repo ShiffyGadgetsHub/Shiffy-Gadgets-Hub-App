@@ -47,6 +47,17 @@ export function loginPathFor(area: Area): string {
   return area === 'staff' ? '/staff/login' : '/admin/login';
 }
 
+/**
+ * Public link to the staff sign-in form, key included. The store chose to
+ * show this on the landing page and the admin login page: the staff key is
+ * no longer secret, but staff accounts are still protected by Supabase Auth.
+ * The admin key is never exposed this way.
+ */
+export function staffLoginHref(): string {
+  const key = getAccessKey('staff');
+  return key ? `/staff/login?key=${encodeURIComponent(key)}` : '/staff/login';
+}
+
 const DEVICE_KEY_PREFIX = 'shiffy-access-';
 
 /**
