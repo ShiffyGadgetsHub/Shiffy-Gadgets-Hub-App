@@ -114,6 +114,8 @@ interface AuthState {
   init: () => Promise<void>;
   login: (email: string, password: string) => Promise<{ ok: boolean; error?: string }>;
   logout: () => Promise<void>;
+  /** Sign out and explain why (admin inactivity timeout). */
+  logoutForInactivity: (minutes: number) => Promise<void>;
   currentUser: () => StaffUser | null;
   clearForcedLogoutReason: () => void;
 
@@ -196,6 +198,13 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
   },
 
   logout: async () => {
+    stopWatchingOwnProfile();
+    await supabase.auth.signOut();
+    set({ currentUserId: null, profile: null, users: [] });
+  },
+
+  logoutForInactivity: async (minutes) => {
+    set({ forcedLogoutReason: `You were signed out after ${minutes} minutes with no activity, to keep the admin account safe. Sign in again to continue.` });
     stopWatchingOwnProfile();
     await supabase.auth.signOut();
     set({ currentUserId: null, profile: null, users: [] });
