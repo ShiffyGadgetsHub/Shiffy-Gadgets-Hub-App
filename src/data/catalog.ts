@@ -211,6 +211,7 @@ export const COLOR_PALETTE: { name: string; hex: string }[] = [
   { name: 'Blue Black', hex: '#1f2638' }, // Galaxy S25
   { name: 'Blue Shadow', hex: '#3c4a63' }, // Galaxy Z Fold7 / Flip7
   { name: 'Blue Titanium', hex: '#3f4a5c' }, // iPhone 15 Pro
+  { name: 'Blush', hex: '#f0c4c0' }, // soft pink
   { name: 'Bronze', hex: '#a97142' },
   { name: 'Brown', hex: '#7a5236' },
   { name: 'Burgundy', hex: '#5e1f2b' }, // iPhone 18 Pro
