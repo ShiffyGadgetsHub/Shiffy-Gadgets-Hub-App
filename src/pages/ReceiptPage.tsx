@@ -1,4 +1,4 @@
-import type { CSSProperties } from 'react';
+import { useRef, useState, type CSSProperties } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, Printer, MessageCircleMore, Landmark } from 'lucide-react';
 import { useInventoryStore } from '../store/inventoryStore';
@@ -31,6 +31,8 @@ export default function ReceiptPage() {
   const settings = useSettingsStore((s) => s.settings);
   const logActivity = useNotificationStore((s) => s.logActivity);
   const user = useAuthStore((s) => s.currentUser());
+  const printingRef = useRef(false);
+  const [printTried, setPrintTried] = useState(false);
 
   const txn = transactions.find((t) => t.id === transactionId);
   const item = txn ? items.find((i) => i.id === txn.itemId) : undefined;
@@ -69,8 +71,35 @@ export default function ReceiptPage() {
 
   function printReceipt() {
     if (!txn) return;
-    logActivity('Receipt generated', `${user?.name ?? txn.staffName} generated invoice ${txn.receiptNo} for ${txn.customerName}.`, user?.name ?? txn.staffName);
-    window.print();
+    // Ignore extra taps while a print is already open: browsers block a page
+    // that asks to print several times in a row ("blocked from automatically
+    // printing"), and that block makes the button seem dead.
+    if (printingRef.current) return;
+    printingRef.current = true;
+    setPrintTried(true);
+    const staffName = user?.name ?? txn.staffName;
+    const subject = `${staffName} generated invoice ${txn.receiptNo} for ${txn.customerName}.`;
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      window.removeEventListener('afterprint', finish);
+      printingRef.current = false;
+      // Logged only after printing: a network request still running when
+      // print() is called makes some browsers (Safari / iPhone) skip printing.
+      logActivity('Receipt generated', subject, staffName);
+    };
+    window.addEventListener('afterprint', finish);
+    try {
+      // Called first and straight from the tap, so the browser treats it as
+      // the user's own action rather than an automatic print.
+      window.print();
+    } catch {
+      /* print not available — the help note below explains the menu route */
+    }
+    // print() blocks on desktop but returns at once on phones; make sure the
+    // button unlocks and the activity is logged even if afterprint never fires.
+    setTimeout(finish, 1500);
   }
 
   return (
@@ -90,6 +119,12 @@ export default function ReceiptPage() {
           </Button>
         </div>
       </div>
+      {printTried && (
+        <p className="no-print mx-auto mb-4 max-w-2xl px-4 text-center text-xs text-ink-soft">
+          Print window didn't open? Use your browser menu instead: <span className="font-medium text-ink">⋮ → Print</span> (Chrome/Android) or{' '}
+          <span className="font-medium text-ink">Share → Print</span> (iPhone). In the installed app, open this page in your browser first.
+        </p>
+      )}
       {txn.customerPhone && (
         <p className="no-print mx-auto mb-6 max-w-2xl px-4 text-center text-xs text-ink-faint">
           WhatsApp opens a chat with this message pre-filled. To attach this invoice itself, use "Print / Save PDF" first, then attach the saved
