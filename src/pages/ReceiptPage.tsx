@@ -1,12 +1,14 @@
 import { useRef, useState, type CSSProperties } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Printer, MessageCircleMore, Landmark } from 'lucide-react';
+import { ArrowLeft, Printer, MessageCircleMore, Landmark, Share2, Download, Loader2 } from 'lucide-react';
 import { useInventoryStore } from '../store/inventoryStore';
 import { useSettingsStore } from '../store/settingsStore';
 import { useNotificationStore } from '../store/notificationStore';
 import { useAuthStore } from '../store/authStore';
 import { formatCurrency, formatDateTime } from '../lib/format';
 import { whatsappLink } from '../lib/whatsapp';
+import { isRunningAsApp } from '../lib/appManifest';
+import { makeInvoicePdf, canSharePdf, sharePdf, downloadPdf } from '../lib/invoicePdf';
 import Button from '../components/ui/Button';
 import logoMark from '../assets/logo-mark.png';
 
@@ -33,6 +35,15 @@ export default function ReceiptPage() {
   const user = useAuthStore((s) => s.currentUser());
   const printingRef = useRef(false);
   const [printTried, setPrintTried] = useState(false);
+  const invoiceRef = useRef<HTMLDivElement>(null);
+  const [pdfBusy, setPdfBusy] = useState<'share' | 'download' | null>(null);
+  // Set when the PDF was made but the browser wanted a fresh tap to share it.
+  const [pdfReady, setPdfReady] = useState<File | null>(null);
+  const [pdfError, setPdfError] = useState('');
+  // Printing does nothing in the installed phone app, so there the invoice
+  // is made into a PDF to share or download instead.
+  const [inApp] = useState(isRunningAsApp);
+  const [shareable] = useState(canSharePdf);
 
   const txn = transactions.find((t) => t.id === transactionId);
   const item = txn ? items.find((i) => i.id === txn.itemId) : undefined;
@@ -102,37 +113,116 @@ export default function ReceiptPage() {
     setTimeout(finish, 1500);
   }
 
+  const pdfName = `Invoice-${txn.receiptNo.replace(/[^\w-]+/g, '-')}.pdf`;
+  const pdfTitle = `Invoice ${txn.receiptNo} — ${settings.storeName}`;
+
+  async function buildPdf(): Promise<File | null> {
+    if (!txn || !invoiceRef.current) return null;
+    try {
+      const file = await makeInvoicePdf(invoiceRef.current, pdfName);
+      const staffName = user?.name ?? txn.staffName;
+      logActivity('Receipt generated', `${staffName} generated invoice ${txn.receiptNo} (PDF) for ${txn.customerName}.`, staffName);
+      return file;
+    } catch {
+      setPdfError('Could not make the PDF. Please try again.');
+      return null;
+    }
+  }
+
+  async function sharePdfClick() {
+    if (pdfBusy) return;
+    setPdfError('');
+    if (pdfReady) {
+      const file = pdfReady;
+      setPdfReady(null);
+      const result = await sharePdf(file, pdfTitle);
+      if (result === 'failed' || result === 'needs-tap') downloadPdf(file);
+      return;
+    }
+    setPdfBusy('share');
+    const file = await buildPdf();
+    setPdfBusy(null);
+    if (!file) return;
+    const result = await sharePdf(file, pdfTitle);
+    if (result === 'needs-tap') setPdfReady(file);
+    else if (result === 'failed') downloadPdf(file);
+  }
+
+  async function downloadPdfClick() {
+    if (pdfBusy) return;
+    setPdfError('');
+    setPdfBusy('download');
+    const file = await buildPdf();
+    setPdfBusy(null);
+    if (file) downloadPdf(file);
+  }
+
   return (
     <div className="min-h-screen bg-[#eef1f8] py-10" style={lightScope}>
       <div className="no-print mx-auto mb-5 flex max-w-2xl flex-wrap items-center justify-between gap-2 px-4">
         <Button variant="outline" icon={<ArrowLeft size={15} />} onClick={goBack}>
           Back
         </Button>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center justify-end gap-2">
           {txn.customerPhone && (
             <Button variant="outline" icon={<MessageCircleMore size={15} />} onClick={sendWhatsApp}>
               Send on WhatsApp
             </Button>
           )}
-          <Button icon={<Printer size={15} />} onClick={printReceipt}>
-            Print / Save PDF
-          </Button>
+          {shareable && (
+            <Button
+              variant={inApp || pdfReady ? 'primary' : 'outline'}
+              icon={pdfBusy === 'share' ? <Loader2 size={15} className="animate-spin" /> : <Share2 size={15} />}
+              onClick={sharePdfClick}
+              disabled={pdfBusy !== null}
+            >
+              {pdfBusy === 'share' ? 'Making PDF…' : pdfReady ? 'Tap to share PDF' : 'Share PDF'}
+            </Button>
+          )}
+          {inApp ? (
+            <Button
+              variant={shareable ? 'outline' : 'primary'}
+              icon={pdfBusy === 'download' ? <Loader2 size={15} className="animate-spin" /> : <Download size={15} />}
+              onClick={downloadPdfClick}
+              disabled={pdfBusy !== null}
+            >
+              {pdfBusy === 'download' ? 'Making PDF…' : 'Download PDF'}
+            </Button>
+          ) : (
+            <Button icon={<Printer size={15} />} onClick={printReceipt}>
+              Print / Save PDF
+            </Button>
+          )}
         </div>
       </div>
-      {printTried && (
+      {pdfError && <p className="no-print mx-auto mb-4 max-w-2xl px-4 text-center text-xs font-medium text-rose-600">{pdfError}</p>}
+      {inApp && (
+        <p className="no-print mx-auto mb-4 max-w-2xl px-4 text-center text-xs text-ink-soft">
+          To print from the app: tap <span className="font-medium text-ink">Download PDF</span>, open the file, then tap Print in the PDF viewer
+          {shareable && (
+            <>
+              {' '}
+              — or tap <span className="font-medium text-ink">Share PDF</span> and pick Print or a printer app
+            </>
+          )}
+          .
+        </p>
+      )}
+      {!inApp && printTried && (
         <p className="no-print mx-auto mb-4 max-w-2xl px-4 text-center text-xs text-ink-soft">
           Print window didn't open? Use your browser menu instead: <span className="font-medium text-ink">⋮ → Print</span> (Chrome/Android) or{' '}
-          <span className="font-medium text-ink">Share → Print</span> (iPhone). In the installed app, open this page in your browser first.
+          <span className="font-medium text-ink">Share → Print</span> (iPhone){shareable ? ', or tap Share PDF' : ''}.
         </p>
       )}
       {txn.customerPhone && (
         <p className="no-print mx-auto mb-6 max-w-2xl px-4 text-center text-xs text-ink-faint">
-          WhatsApp opens a chat with this message pre-filled. To attach this invoice itself, use "Print / Save PDF" first, then attach the saved
-          file in the chat — WhatsApp links can't attach files automatically.
+          {shareable
+            ? 'To send the invoice file itself, tap "Share PDF" and pick WhatsApp. "Send on WhatsApp" only sends a text message.'
+            : `WhatsApp opens a chat with this message pre-filled. To attach this invoice itself, use "${inApp ? 'Download PDF' : 'Print / Save PDF'}" first, then attach the saved file in the chat — WhatsApp links can't attach files automatically.`}
         </p>
       )}
 
-      <div className="mx-auto max-w-2xl overflow-hidden rounded-[22px] bg-white shadow-[0_20px_50px_-20px_rgba(10,40,120,0.35)] print:rounded-none print:shadow-none">
+      <div ref={invoiceRef} className="mx-auto max-w-2xl overflow-hidden rounded-[22px] bg-white shadow-[0_20px_50px_-20px_rgba(10,40,120,0.35)] print:rounded-none print:shadow-none">
         {/* Banner */}
         <div className="relative overflow-hidden bg-gradient-to-br from-brand-600 via-brand-700 to-[#0a1a3f] px-8 pb-16 pt-9 text-white">
           <div
