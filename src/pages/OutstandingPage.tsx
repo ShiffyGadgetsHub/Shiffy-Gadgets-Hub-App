@@ -38,7 +38,7 @@ export default function OutstandingPage() {
     const q = search.trim().toLowerCase();
     return outstanding
       .filter((t) => !q || t.itemName.toLowerCase().includes(q) || t.customerName.toLowerCase().includes(q) || t.receiptNo.toLowerCase().includes(q))
-      .sort((a, b) => a.takenDate.localeCompare(b.takenDate));
+      .sort((a, b) => b.takenDate.localeCompare(a.takenDate)); // newest first
   }, [outstanding, search]);
 
   return (
