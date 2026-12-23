@@ -68,22 +68,22 @@ const IPHONE_MODELS = [
 ];
 
 const SAMSUNG_MODELS = [
-  'Galaxy S26 Ultra',
-  'Galaxy S26+',
-  'Galaxy S26',
-  'Galaxy Z Fold 7',
-  'Galaxy Z Flip 7',
-  'Galaxy S25 Ultra',
-  'Galaxy S25+',
-  'Galaxy S25',
-  'Galaxy Z Fold 6',
-  'Galaxy Z Flip 6',
-  'Galaxy S24 Ultra',
-  'Galaxy S24+',
-  'Galaxy S24',
-  'Galaxy S23 Ultra',
-  'Galaxy A56',
-  'Galaxy A36',
+  'Samsung Galaxy S26 Ultra',
+  'Samsung Galaxy S26+',
+  'Samsung Galaxy S26',
+  'Samsung Galaxy Z Fold 7',
+  'Samsung Galaxy Z Flip 7',
+  'Samsung Galaxy S25 Ultra',
+  'Samsung Galaxy S25+',
+  'Samsung Galaxy S25',
+  'Samsung Galaxy Z Fold 6',
+  'Samsung Galaxy Z Flip 6',
+  'Samsung Galaxy S24 Ultra',
+  'Samsung Galaxy S24+',
+  'Samsung Galaxy S24',
+  'Samsung Galaxy S23 Ultra',
+  'Samsung Galaxy A56',
+  'Samsung Galaxy A36',
 ];
 
 const PIXEL_MODELS = [
