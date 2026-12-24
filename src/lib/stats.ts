@@ -161,20 +161,6 @@ export function getItemTransaction(transactions: Transaction[], itemId: string):
   );
 }
 
-export function sortInventoryForDisplay(items: InventoryItem[], transactions: Transaction[]): InventoryItem[] {
-  const weight = (item: InventoryItem) => (item.status === 'out' ? 0 : item.status === 'in_stock' ? 1 : 2);
-  return [...items].sort((a, b) => {
-    const w = weight(a) - weight(b);
-    if (w !== 0) return w;
-    if (a.status === 'out' && b.status === 'out') {
-      const ta = getItemTransaction(transactions, a.id)?.takenDate ?? '';
-      const tb = getItemTransaction(transactions, b.id)?.takenDate ?? '';
-      return ta.localeCompare(tb); // oldest pending first — needs attention soonest
-    }
-    return b.dateAdded.localeCompare(a.dateAdded);
-  });
-}
-
 export interface LowStockGroup {
   key: string;
   name: string;

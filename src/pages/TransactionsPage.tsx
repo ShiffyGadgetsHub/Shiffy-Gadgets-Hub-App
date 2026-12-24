@@ -8,10 +8,12 @@ import { useAuthStore } from '../store/authStore';
 import { formatCurrency, formatDateTime, pendingDuration } from '../lib/format';
 import { getOutstandingBalance, getTotalSales, getProfit, getStockValue } from '../lib/stats';
 import { exportToExcel } from '../lib/export';
+import { transactionEvents, eventsOnDay, describeDay, formatDay } from '../lib/activity';
 import PageHeader from '../components/ui/PageHeader';
 import StatCard from '../components/ui/StatCard';
 import Card from '../components/ui/Card';
 import FilterSelect from '../components/ui/FilterSelect';
+import DateFilter from '../components/ui/DateFilter';
 import Button from '../components/ui/Button';
 import Badge, { transactionStatusTone, conditionTone, simTypeTone } from '../components/ui/Badge';
 import ProductIcon from '../components/ui/ProductIcon';
@@ -36,6 +38,7 @@ export default function TransactionsPage() {
   const [condition, setCondition] = useState('All');
   const [simType, setSimType] = useState('All');
   const [category, setCategory] = useState('All');
+  const [day, setDay] = useState('');
   const [paymentTxn, setPaymentTxn] = useState<Transaction | null>(null);
   const [returnTarget, setReturnTarget] = useState<Transaction | null>(null);
 
@@ -52,7 +55,10 @@ export default function TransactionsPage() {
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return transactions
-      .filter((t) => {
+      .map((t) => ({ t, dayEvents: day ? eventsOnDay(transactionEvents(t), day) : [] }))
+      .filter(({ t, dayEvents }) => {
+        // A chosen day shows every sale taken out, paid, completed or returned that day.
+        if (day && dayEvents.length === 0) return false;
         if (status !== 'All' && t.status !== status) return false;
         if (condition !== 'All' && t.itemCondition !== condition) return false;
         if (simType !== 'All' && t.itemSimType !== simType) return false;
@@ -60,17 +66,15 @@ export default function TransactionsPage() {
         if (!q) return true;
         return t.itemName.toLowerCase().includes(q) || t.customerName.toLowerCase().includes(q) || t.receiptNo.toLowerCase().includes(q);
       })
-      .sort((a, b) => {
-        const weight = (t: Transaction) => (t.status === 'with_customer' ? 0 : 1);
-        return weight(a) - weight(b) || b.takenDate.localeCompare(a.takenDate);
-      });
-  }, [transactions, search, status, condition, simType, category]);
+      // Newest first.
+      .sort((a, b) => b.t.takenDate.localeCompare(a.t.takenDate));
+  }, [transactions, search, status, condition, simType, category, day]);
 
   function handleExport() {
     exportToExcel(
       'gadgetstock-transactions',
       'Transactions',
-      filtered.map((t) => ({
+      filtered.map(({ t }) => ({
         Item: t.itemName,
         Condition: t.itemCondition,
         'SIM Type': t.itemSimType ?? '',
@@ -140,11 +144,19 @@ export default function TransactionsPage() {
               <option key={c.id} value={c.name}>{c.name}</option>
             ))}
           </FilterSelect>
+          <DateFilter value={day} onChange={setDay} />
           <Button variant="outline" icon={<Download size={15} />} onClick={handleExport} className="ml-auto">
             Export
           </Button>
         </div>
       </Card>
+
+      {day && (
+        <p className="-mt-2 px-1 text-sm text-ink-soft">
+          <span className="font-semibold text-ink">{filtered.length}</span> {filtered.length === 1 ? 'transaction' : 'transactions'} with activity on{' '}
+          <span className="font-semibold text-ink">{formatDay(day)}</span>
+        </p>
+      )}
 
       <Card padded={false}>
         <div className="overflow-x-auto">
@@ -161,7 +173,7 @@ export default function TransactionsPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-line">
-              {filtered.map((t) => (
+              {filtered.map(({ t, dayEvents }) => (
                 <tr key={t.id} className="hover:bg-surface/60">
                   <td className="px-5 py-3">
                     <div className="flex items-center gap-3">
@@ -180,6 +192,7 @@ export default function TransactionsPage() {
                   <td className="px-5 py-3 text-ink-soft">
                     {formatDateTime(t.takenDate)}
                     {t.status === 'with_customer' && <p className="text-xs font-medium text-amber-600">Outstanding {pendingDuration(t.takenDate)}</p>}
+                    {day && <p className="text-[11px] text-brand-600 dark:text-brand-400">On this day: {describeDay(dayEvents)}</p>}
                   </td>
                   <td className="px-5 py-3 text-ink">
                     {formatCurrency(t.amountPaid, currencySymbol)}
@@ -207,7 +220,9 @@ export default function TransactionsPage() {
               ))}
               {filtered.length === 0 && (
                 <tr>
-                  <td colSpan={7} className="px-5 py-10 text-center text-ink-faint">No transactions found.</td>
+                  <td colSpan={7} className="px-5 py-10 text-center text-ink-faint">
+                    {day ? `No sales, payments or returns on ${formatDay(day)}.` : 'No transactions found.'}
+                  </td>
                 </tr>
               )}
             </tbody>

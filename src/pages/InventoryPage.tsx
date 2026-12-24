@@ -6,8 +6,9 @@ import { useCatalogStore } from '../store/catalogStore';
 import { useSettingsStore } from '../store/settingsStore';
 import { useAuthStore } from '../store/authStore';
 import { useToastStore } from '../store/toastStore';
-import { formatSalesPrice } from '../lib/format';
-import { getItemsInStock, getCompletedTransactions, getItemTransaction, sortInventoryForDisplay } from '../lib/stats';
+import { formatSalesPrice, formatDateTime } from '../lib/format';
+import { getItemsInStock, getCompletedTransactions, getItemTransaction } from '../lib/stats';
+import { itemEvents, latestEvent, eventsOnDay, describeDay, formatDay, transactionsByItem } from '../lib/activity';
 import { isEidCode } from '../lib/scanCodes';
 import { useBasePath, useIsStaffView } from '../lib/useBasePath';
 import PageHeader from '../components/ui/PageHeader';
@@ -15,6 +16,7 @@ import StatCard from '../components/ui/StatCard';
 import Card from '../components/ui/Card';
 import Button from '../components/ui/Button';
 import FilterSelect from '../components/ui/FilterSelect';
+import DateFilter from '../components/ui/DateFilter';
 import Badge, { itemStatusTone, conditionTone, simTypeTone } from '../components/ui/Badge';
 import ProductIcon from '../components/ui/ProductIcon';
 import ActionMenu from '../components/ui/ActionMenu';
@@ -46,6 +48,7 @@ export default function InventoryPage() {
   const [condition, setCondition] = useState('All');
   const [simType, setSimType] = useState('All');
   const [status, setStatus] = useState('All');
+  const [day, setDay] = useState('');
 
   const [releaseItem, setReleaseItem] = useState<InventoryItem | null>(null);
   const [paymentItem, setPaymentItem] = useState<InventoryItem | null>(null);
@@ -91,30 +94,42 @@ export default function InventoryPage() {
     };
   }, [items, transactions]);
 
+  const byItem = useMemo(() => transactionsByItem(transactions), [transactions]);
+
+  // Newest first, by the latest thing that happened to each unit (added,
+  // taken out, paid, sold, returned) — with any filter, status or date.
   const filtered = useMemo(() => {
-    const sorted = sortInventoryForDisplay(items, transactions);
     const q = search.trim().toLowerCase();
-    return sorted.filter((item) => {
-      if (category !== 'All' && item.category !== category) return false;
-      if (condition !== 'All' && item.condition !== condition) return false;
-      if (simType !== 'All' && item.simType !== simType) return false;
-      if (status !== 'All' && item.status !== status) return false;
-      if (!q) return true;
-      const txn = getItemTransaction(transactions, item.id);
-      return (
-        item.name.toLowerCase().includes(q) ||
-        item.serialNumber.toLowerCase().includes(q) ||
-        (item.imei ?? '').toLowerCase().includes(q) ||
-        (txn?.customerName ?? '').toLowerCase().includes(q) ||
-        item.supplier.toLowerCase().includes(q)
-      );
-    });
-  }, [items, transactions, search, category, condition, simType, status]);
+    return items
+      .map((item) => {
+        const events = itemEvents(item, byItem.get(item.id) ?? []);
+        const dayEvents = day ? eventsOnDay(events, day) : [];
+        const latest = latestEvent(events);
+        return { item, latest, dayEvents, sortDate: dayEvents.length ? dayEvents[dayEvents.length - 1].date : latest.date };
+      })
+      .filter(({ item, dayEvents }) => {
+        if (day && dayEvents.length === 0) return false;
+        if (category !== 'All' && item.category !== category) return false;
+        if (condition !== 'All' && item.condition !== condition) return false;
+        if (simType !== 'All' && item.simType !== simType) return false;
+        if (status !== 'All' && item.status !== status) return false;
+        if (!q) return true;
+        const txn = getItemTransaction(transactions, item.id);
+        return (
+          item.name.toLowerCase().includes(q) ||
+          item.serialNumber.toLowerCase().includes(q) ||
+          (item.imei ?? '').toLowerCase().includes(q) ||
+          (txn?.customerName ?? '').toLowerCase().includes(q) ||
+          item.supplier.toLowerCase().includes(q)
+        );
+      })
+      .sort((a, b) => b.sortDate.localeCompare(a.sortDate));
+  }, [items, byItem, transactions, search, category, condition, simType, status, day]);
 
   // When searching by supplier, say so above the table and show the supplier
   // under each item; otherwise the table looks exactly as before.
   const searchQ = search.trim().toLowerCase();
-  const supplierMatches = searchQ ? filtered.filter((i) => i.supplier.toLowerCase().includes(searchQ)) : [];
+  const supplierMatches = searchQ ? filtered.map((r) => r.item).filter((i) => i.supplier.toLowerCase().includes(searchQ)) : [];
   const matchedSuppliers = [...new Set(supplierMatches.map((i) => i.supplier.trim()))];
 
   return (
@@ -161,6 +176,7 @@ export default function InventoryPage() {
             <option value="out">Out / Outstanding</option>
             <option value="sold">Sold</option>
           </FilterSelect>
+          <DateFilter value={day} onChange={setDay} />
           <div className="ml-auto flex items-center gap-2">
             <Button variant="outline" icon={<ShoppingCart size={15} />} onClick={() => setAddSaleOpen(true)}>
               Add Sales
@@ -171,6 +187,13 @@ export default function InventoryPage() {
           </div>
         </div>
       </Card>
+
+      {day && (
+        <p className="-mt-2 px-1 text-sm text-ink-soft">
+          <span className="font-semibold text-ink">{filtered.length}</span> {filtered.length === 1 ? 'item' : 'items'} with activity on{' '}
+          <span className="font-semibold text-ink">{formatDay(day)}</span>
+        </p>
+      )}
 
       {supplierMatches.length > 0 && (
         <p className="-mt-2 px-1 text-sm text-ink-soft">
@@ -184,7 +207,11 @@ export default function InventoryPage() {
       )}
 
       {filtered.length === 0 ? (
-        <EmptyState icon={PackageX} title="No items found" message="Try adjusting your search or filters, or add new stock to get started." />
+        <EmptyState
+          icon={PackageX}
+          title="No items found"
+          message={day ? `Nothing was added, taken out, paid for, sold or returned on ${formatDay(day)}.` : 'Try adjusting your search or filters, or add new stock to get started.'}
+        />
       ) : (
         <Card padded={false}>
           <div className="overflow-x-auto">
@@ -204,7 +231,7 @@ export default function InventoryPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
-                {filtered.map((item) => {
+                {filtered.map(({ item, latest, dayEvents }) => {
                   const txn = getItemTransaction(transactions, item.id);
                   const editDeleteItems = isStaff
                     ? []
@@ -260,6 +287,9 @@ export default function InventoryPage() {
                       <td className="px-5 py-3 font-medium text-ink">{formatSalesPrice(item.sellingPrice, currencySymbol)}</td>
                       <td className="px-5 py-3">
                         <Badge tone={itemStatusTone(item.status)}>{STATUS_LABEL[item.status]}</Badge>
+                        <p className="mt-1 whitespace-nowrap text-[11px] text-ink-faint">
+                          {day ? describeDay(dayEvents) : `${latest.label} · ${formatDateTime(latest.date)}`}
+                        </p>
                       </td>
                       <td className="px-5 py-3 text-ink-soft">{item.status === 'in_stock' ? '—' : txn?.customerName ?? '—'}</td>
                       <td className="px-5 py-3 text-right">

@@ -4,9 +4,11 @@ import { useInventoryStore } from '../store/inventoryStore';
 import { useAuthStore } from '../store/authStore';
 import { useSettingsStore } from '../store/settingsStore';
 import { formatCurrency, formatDateTime, pendingDuration } from '../lib/format';
+import { transactionEvents, eventsOnDay, describeDay, formatDay } from '../lib/activity';
 import PageHeader from '../components/ui/PageHeader';
 import StatCard from '../components/ui/StatCard';
 import Card from '../components/ui/Card';
+import DateFilter from '../components/ui/DateFilter';
 import Badge, { conditionTone, paymentStatusTone, simTypeTone } from '../components/ui/Badge';
 import ProductIcon from '../components/ui/ProductIcon';
 import ActionMenu from '../components/ui/ActionMenu';
@@ -22,6 +24,7 @@ export default function OutstandingPage() {
   const user = useAuthStore((s) => s.currentUser());
 
   const [search, setSearch] = useState('');
+  const [day, setDay] = useState('');
   const [paymentTxn, setPaymentTxn] = useState<Transaction | null>(null);
   const [returnTarget, setReturnTarget] = useState<Transaction | null>(null);
 
@@ -37,9 +40,14 @@ export default function OutstandingPage() {
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return outstanding
-      .filter((t) => !q || t.itemName.toLowerCase().includes(q) || t.customerName.toLowerCase().includes(q) || t.receiptNo.toLowerCase().includes(q))
-      .sort((a, b) => b.takenDate.localeCompare(a.takenDate)); // newest first
-  }, [outstanding, search]);
+      .map((t) => ({ t, dayEvents: day ? eventsOnDay(transactionEvents(t), day) : [] }))
+      .filter(({ t, dayEvents }) => {
+        // A chosen day shows items taken out or paid towards that day.
+        if (day && dayEvents.length === 0) return false;
+        return !q || t.itemName.toLowerCase().includes(q) || t.customerName.toLowerCase().includes(q) || t.receiptNo.toLowerCase().includes(q);
+      })
+      .sort((a, b) => b.t.takenDate.localeCompare(a.t.takenDate)); // newest first
+  }, [outstanding, search, day]);
 
   return (
     <div className="space-y-5">
@@ -53,19 +61,33 @@ export default function OutstandingPage() {
       </div>
 
       <Card>
-        <div className="relative">
-          <Search size={15} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-faint" />
-          <input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search item, customer or receipt no…"
-            className="h-10 w-full rounded-lg border border-line bg-surface-soft pl-9 pr-3 text-sm text-ink outline-none focus:border-brand-400"
-          />
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="relative min-w-[200px] flex-1">
+            <Search size={15} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-faint" />
+            <input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search item, customer or receipt no…"
+              className="h-10 w-full rounded-lg border border-line bg-surface-soft pl-9 pr-3 text-sm text-ink outline-none focus:border-brand-400"
+            />
+          </div>
+          <DateFilter value={day} onChange={setDay} />
         </div>
       </Card>
 
+      {day && (
+        <p className="-mt-2 px-1 text-sm text-ink-soft">
+          <span className="font-semibold text-ink">{filtered.length}</span> outstanding {filtered.length === 1 ? 'deal' : 'deals'} with activity on{' '}
+          <span className="font-semibold text-ink">{formatDay(day)}</span>
+        </p>
+      )}
+
       {filtered.length === 0 ? (
-        <EmptyState icon={Users} title="Nothing outstanding" message="Every item taken out has been fully paid or returned." />
+        day ? (
+          <EmptyState icon={Users} title="Nothing on this day" message={`No outstanding item was taken out or paid towards on ${formatDay(day)}.`} />
+        ) : (
+          <EmptyState icon={Users} title="Nothing outstanding" message="Every item taken out has been fully paid or returned." />
+        )
       ) : (
         <Card padded={false}>
           <div className="overflow-x-auto">
@@ -83,7 +105,7 @@ export default function OutstandingPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
-                {filtered.map((t) => (
+                {filtered.map(({ t, dayEvents }) => (
                   <tr key={t.id} className="hover:bg-surface/60">
                     <td className="px-5 py-3">
                       <div className="flex items-center gap-3">
@@ -105,6 +127,7 @@ export default function OutstandingPage() {
                     <td className="px-5 py-3 text-ink-soft">
                       {formatDateTime(t.takenDate)}
                       <p className="text-xs font-medium text-amber-600">Outstanding {pendingDuration(t.takenDate)}</p>
+                      {day && <p className="text-[11px] text-brand-600 dark:text-brand-400">On this day: {describeDay(dayEvents)}</p>}
                     </td>
                     <td className="px-5 py-3 text-ink">
                       {formatCurrency(t.amountPaid, currencySymbol)}
