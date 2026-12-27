@@ -59,6 +59,8 @@ export interface Transaction {
   notes?: string;
   staffName: string;
   receiptNo: string;
+  /** Shared by every item sold together on one invoice. Absent on older one-item sales. */
+  orderId?: string;
 }
 
 export type UserRole = 'admin' | 'staff';

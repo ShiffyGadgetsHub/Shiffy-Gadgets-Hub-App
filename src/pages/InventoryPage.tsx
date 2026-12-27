@@ -7,6 +7,7 @@ import { useSettingsStore } from '../store/settingsStore';
 import { useAuthStore } from '../store/authStore';
 import { useToastStore } from '../store/toastStore';
 import { formatSalesPrice, formatDateTime } from '../lib/format';
+import { returnMessage } from '../lib/invoice';
 import { getItemsInStock, getCompletedTransactions, getItemTransaction } from '../lib/stats';
 import { itemEvents, latestEvent, eventsOnDay, describeDay, formatDay, transactionsByItem } from '../lib/activity';
 import { isEidCode } from '../lib/scanCodes';
@@ -327,7 +328,7 @@ export default function InventoryPage() {
       <ConfirmDialog
         open={!!returnTarget}
         title="Return item"
-        message={`Are you sure ${returnTarget?.customerName} is returning "${returnTarget?.itemName}"?`}
+        message={returnMessage(transactions, returnTarget, currencySymbol)}
         confirmLabel="Yes"
         cancelLabel="No"
         onCancel={() => setReturnTarget(null)}

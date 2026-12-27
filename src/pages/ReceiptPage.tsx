@@ -9,6 +9,7 @@ import { formatCurrency, formatDateTime } from '../lib/format';
 import { whatsappLink } from '../lib/whatsapp';
 import { isRunningAsApp } from '../lib/appManifest';
 import { makeInvoicePdf, canSharePdf, sharePdf, downloadPdf } from '../lib/invoicePdf';
+import { buildInvoice, getInvoiceLines } from '../lib/invoice';
 import Button from '../components/ui/Button';
 import logoMark from '../assets/logo-mark.png';
 
@@ -46,7 +47,6 @@ export default function ReceiptPage() {
   const [shareable] = useState(canSharePdf);
 
   const txn = transactions.find((t) => t.id === transactionId);
-  const item = txn ? items.find((i) => i.id === txn.itemId) : undefined;
 
   if (!txn) {
     return (
@@ -56,14 +56,24 @@ export default function ReceiptPage() {
     );
   }
 
-  const balance = txn.totalAmount - txn.amountPaid;
-  const statusLabel = txn.status === 'completed' ? 'Paid' : txn.paymentStatus === 'partial' ? 'Partially Paid' : 'Unpaid';
+  // Every item sold together is on this one invoice.
+  const invoice = buildInvoice(getInvoiceLines(transactions, txn));
+  const itemsById = new Map(items.map((i) => [i.id, i]));
+  const balance = invoice.balance;
+  const statusLabel =
+    invoice.status === 'paid' ? 'Paid' : invoice.status === 'partial' ? 'Partially Paid' : invoice.status === 'returned' ? 'Returned' : 'Unpaid';
   const statusPillClass =
-    txn.status === 'completed'
+    invoice.status === 'paid'
       ? 'bg-emerald-50 text-emerald-700'
-      : txn.paymentStatus === 'partial'
+      : invoice.status === 'partial'
       ? 'bg-amber-50 text-amber-700'
+      : invoice.status === 'returned'
+      ? 'bg-sky-50 text-sky-700'
       : 'bg-rose-50 text-rose-700';
+  const completedDates = invoice.active.map((t) => t.completedDate).filter((d): d is string => !!d);
+  const invoiceDate =
+    invoice.status === 'paid' && completedDates.length ? completedDates.reduce((a, b) => (b > a ? b : a)) : invoice.takenDate;
+  const itemSummary = invoice.active.length > 1 ? `${invoice.active.length} items` : invoice.active[0]?.itemName ?? txn.itemName;
   const hasBankDetails = settings.bankName && settings.bankAccountNumber && settings.bankAccountName;
 
   function goBack() {
@@ -73,7 +83,7 @@ export default function ReceiptPage() {
 
   function sendWhatsApp() {
     if (!txn || !txn.customerPhone) return;
-    const message = `Hi ${txn.customerName}, here is your invoice ${txn.receiptNo} from ${settings.storeName} for ${txn.itemName} — ${
+    const message = `Hi ${txn.customerName}, here is your invoice ${txn.receiptNo} from ${settings.storeName} for ${itemSummary} — ${
       balance > 0 ? `balance owing: ${formatCurrency(balance, settings.currencySymbol)}` : 'paid in full'
     }. Thank you for your business!`;
     window.open(whatsappLink(txn.customerPhone, message), '_blank');
@@ -259,14 +269,14 @@ export default function ReceiptPage() {
               <p className="text-[11px] font-semibold uppercase tracking-wider text-ink-faint">Bill To</p>
               <p className="mt-1.5 text-base font-bold text-ink">{txn.customerName}</p>
               {txn.customerPhone && <p className="text-sm text-ink-soft">{txn.customerPhone}</p>}
-              <p className="mt-1.5 text-xs text-ink-faint">{formatDateTime(txn.completedDate ?? txn.takenDate)}</p>
+              <p className="mt-1.5 text-xs text-ink-faint">{formatDateTime(invoiceDate)}</p>
             </div>
             <div className="text-right">
               <p className="text-[11px] font-semibold uppercase tracking-wider text-ink-faint">
                 {balance > 0 ? 'Total Due' : 'Total Paid'}
               </p>
               <p className={`mt-1.5 text-2xl font-black ${balance > 0 ? 'text-rose-600' : 'text-emerald-600'}`}>
-                {formatCurrency(balance > 0 ? balance : txn.totalAmount, settings.currencySymbol)}
+                {formatCurrency(balance > 0 ? balance : invoice.total, settings.currencySymbol)}
               </p>
               <span className={`mt-1.5 inline-block rounded-full px-2.5 py-1 text-xs font-semibold ${statusPillClass}`}>{statusLabel}</span>
             </div>
@@ -286,27 +296,34 @@ export default function ReceiptPage() {
                 </tr>
               </thead>
               <tbody>
-                <tr className="bg-surface/60 align-top">
-                  <td className="py-4 pl-4">
-                    <p className="font-semibold text-ink">{txn.itemName}</p>
-                    <p className="text-xs text-ink-faint">
-                      {txn.itemCategory} · {txn.itemCondition}
-                      {txn.itemSimType && ` · ${txn.itemSimType}`} · {txn.itemColor}
-                    </p>
-                    {item && (
-                      (item.serialNumber || item.imei) && (
-                        <p className="mt-1 font-mono text-[11px] text-ink-faint">
-                          {item.serialNumber && <>S/N: {item.serialNumber}</>}
-                          {item.serialNumber && item.imei && ' · '}
-                          {item.imei && <>IMEI: {item.imei}</>}
+                {invoice.lines.map((line, idx) => {
+                  const unit = itemsById.get(line.itemId);
+                  const returned = line.status === 'returned';
+                  return (
+                    <tr key={line.id} className={`align-top ${idx % 2 === 0 ? 'bg-surface/60' : ''} ${returned ? 'opacity-60' : ''}`}>
+                      <td className="py-4 pl-4">
+                        <p className={`font-semibold text-ink ${returned ? 'line-through' : ''}`}>{line.itemName}</p>
+                        <p className="text-xs text-ink-faint">
+                          {line.itemCategory} · {line.itemCondition}
+                          {line.itemSimType && ` · ${line.itemSimType}`} · {line.itemColor}
+                          {returned && <span className="font-semibold text-sky-700"> · Returned</span>}
                         </p>
-                      )
-                    )}
-                  </td>
-                  <td className="py-4 text-ink-soft">1</td>
-                  <td className="py-4 text-right text-ink-soft">{formatCurrency(txn.totalAmount, settings.currencySymbol)}</td>
-                  <td className="py-4 pr-4 text-right font-semibold text-ink">{formatCurrency(txn.totalAmount, settings.currencySymbol)}</td>
-                </tr>
+                        {unit && (unit.serialNumber || unit.imei) && (
+                          <p className="mt-1 font-mono text-[11px] text-ink-faint">
+                            {unit.serialNumber && <>S/N: {unit.serialNumber}</>}
+                            {unit.serialNumber && unit.imei && ' · '}
+                            {unit.imei && <>IMEI: {unit.imei}</>}
+                          </p>
+                        )}
+                      </td>
+                      <td className="py-4 text-ink-soft">1</td>
+                      <td className="py-4 text-right text-ink-soft">{formatCurrency(line.totalAmount, settings.currencySymbol)}</td>
+                      <td className={`py-4 pr-4 text-right font-semibold text-ink ${returned ? 'line-through' : ''}`}>
+                        {formatCurrency(line.totalAmount, settings.currencySymbol)}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -341,11 +358,11 @@ export default function ReceiptPage() {
             <div className="space-y-2 rounded-xl bg-surface p-5 text-sm">
               <div className="flex justify-between">
                 <span className="text-ink-soft">Sub Total</span>
-                <span className="font-medium text-ink">{formatCurrency(txn.totalAmount, settings.currencySymbol)}</span>
+                <span className="font-medium text-ink">{formatCurrency(invoice.total, settings.currencySymbol)}</span>
               </div>
               <div className="flex justify-between">
                 <span className="text-ink-soft">Amount Paid</span>
-                <span className="font-medium text-ink">{formatCurrency(txn.amountPaid, settings.currencySymbol)}</span>
+                <span className="font-medium text-ink">{formatCurrency(invoice.paid, settings.currencySymbol)}</span>
               </div>
               {balance > 0 && (
                 <div className="flex justify-between text-rose-600">
@@ -355,7 +372,7 @@ export default function ReceiptPage() {
               )}
               <div className="flex items-center justify-between rounded-lg bg-brand-500 px-3 py-2.5 text-white">
                 <span className="text-xs font-bold uppercase tracking-wide">{balance > 0 ? 'Total Due' : 'Total Paid'}</span>
-                <span className="text-base font-black">{formatCurrency(balance > 0 ? balance : txn.totalAmount, settings.currencySymbol)}</span>
+                <span className="text-base font-black">{formatCurrency(balance > 0 ? balance : invoice.total, settings.currencySymbol)}</span>
               </div>
             </div>
           </div>

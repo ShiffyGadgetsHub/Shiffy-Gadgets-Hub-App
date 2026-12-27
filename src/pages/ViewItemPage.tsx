@@ -19,6 +19,7 @@ import { useInventoryStore } from '../store/inventoryStore';
 import { useSettingsStore } from '../store/settingsStore';
 import { useAuthStore } from '../store/authStore';
 import { formatCurrency, formatDateTime, formatSalesPrice } from '../lib/format';
+import { returnMessage } from '../lib/invoice';
 import { getItemTransaction } from '../lib/stats';
 import ProductIcon from '../components/ui/ProductIcon';
 import Card from '../components/ui/Card';
@@ -261,7 +262,7 @@ export default function ViewItemPage() {
       <ConfirmDialog
         open={returnOpen}
         title="Return item"
-        message={`Are you sure ${txn?.customerName} is returning "${item.name}"?`}
+        message={returnMessage(transactions, txn, currencySymbol)}
         confirmLabel="Yes"
         cancelLabel="No"
         onCancel={() => setReturnOpen(false)}

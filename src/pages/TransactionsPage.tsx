@@ -6,6 +6,7 @@ import { useCatalogStore } from '../store/catalogStore';
 import { useSettingsStore } from '../store/settingsStore';
 import { useAuthStore } from '../store/authStore';
 import { formatCurrency, formatDateTime, pendingDuration } from '../lib/format';
+import { returnMessage, invoiceKey } from '../lib/invoice';
 import { getOutstandingBalance, getTotalSales, getProfit, getStockValue } from '../lib/stats';
 import { exportToExcel } from '../lib/export';
 import { transactionEvents, eventsOnDay, describeDay, formatDay } from '../lib/activity';
@@ -51,6 +52,13 @@ export default function TransactionsPage() {
     }),
     [items, transactions]
   );
+
+  // How many items each invoice holds, to label items sold together.
+  const invoiceSizes = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const t of transactions) m.set(invoiceKey(t), (m.get(invoiceKey(t)) ?? 0) + 1);
+    return m;
+  }, [transactions]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -185,6 +193,11 @@ export default function TransactionsPage() {
                           {t.itemSimType && <Badge tone={simTypeTone(t.itemSimType)}>{t.itemSimType}</Badge>}
                           <span className="text-xs text-ink-faint">{t.itemCategory}</span>
                         </div>
+                        {(invoiceSizes.get(invoiceKey(t)) ?? 1) > 1 && (
+                          <p className="mt-1 text-[11px] text-ink-faint">
+                            Invoice {t.receiptNo} · {invoiceSizes.get(invoiceKey(t))} items
+                          </p>
+                        )}
                       </div>
                     </div>
                   </td>
@@ -234,7 +247,7 @@ export default function TransactionsPage() {
       <ConfirmDialog
         open={!!returnTarget}
         title="Return item"
-        message={`Are you sure ${returnTarget?.customerName} is returning "${returnTarget?.itemName}"?`}
+        message={returnMessage(transactions, returnTarget, currencySymbol)}
         confirmLabel="Yes"
         cancelLabel="No"
         onCancel={() => setReturnTarget(null)}

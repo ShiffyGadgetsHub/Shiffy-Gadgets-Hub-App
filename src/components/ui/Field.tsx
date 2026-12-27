@@ -62,7 +62,7 @@ export function NumberInput({
         inputMode="numeric"
         value={value}
         onChange={(e) => onValueChange(formatNumberInput(e.target.value))}
-        className={prefix ? 'pl-8' : ''}
+        className={`${prefix ? 'pl-8' : ''} ${rest.className ?? ''}`.trim()}
       />
     </div>
   );

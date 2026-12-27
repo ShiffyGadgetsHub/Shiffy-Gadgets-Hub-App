@@ -5,6 +5,7 @@ import { useAuthStore } from '../store/authStore';
 import { useSettingsStore } from '../store/settingsStore';
 import { formatCurrency, formatDateTime, pendingDuration } from '../lib/format';
 import { transactionEvents, eventsOnDay, describeDay, formatDay } from '../lib/activity';
+import { groupInvoices, returnMessage } from '../lib/invoice';
 import PageHeader from '../components/ui/PageHeader';
 import StatCard from '../components/ui/StatCard';
 import Card from '../components/ui/Card';
@@ -28,30 +29,39 @@ export default function OutstandingPage() {
   const [paymentTxn, setPaymentTxn] = useState<Transaction | null>(null);
   const [returnTarget, setReturnTarget] = useState<Transaction | null>(null);
 
-  const outstanding = useMemo(() => transactions.filter((t) => t.status === 'with_customer'), [transactions]);
+  // One row per invoice: items bought together are one outstanding deal.
+  const outstanding = useMemo(() => groupInvoices(transactions).filter((inv) => inv.open.length > 0), [transactions]);
 
   const stats = useMemo(() => {
-    const balance = outstanding.reduce((sum, t) => sum + (t.totalAmount - t.amountPaid), 0);
-    const unpaid = outstanding.filter((t) => t.paymentStatus === 'unpaid').length;
-    const partial = outstanding.filter((t) => t.paymentStatus === 'partial').length;
+    const balance = outstanding.reduce((sum, inv) => sum + inv.balance, 0);
+    const unpaid = outstanding.filter((inv) => inv.status === 'unpaid').length;
+    const partial = outstanding.filter((inv) => inv.status === 'partial').length;
     return { count: outstanding.length, balance, unpaid, partial };
   }, [outstanding]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return outstanding
-      .map((t) => ({ t, dayEvents: day ? eventsOnDay(transactionEvents(t), day) : [] }))
-      .filter(({ t, dayEvents }) => {
-        // A chosen day shows items taken out or paid towards that day.
-        if (day && dayEvents.length === 0) return false;
-        return !q || t.itemName.toLowerCase().includes(q) || t.customerName.toLowerCase().includes(q) || t.receiptNo.toLowerCase().includes(q);
+      .map((inv) => {
+        const dayEvents = day ? eventsOnDay(inv.active.flatMap(transactionEvents), day) : [];
+        return { inv, dayEvents };
       })
-      .sort((a, b) => b.t.takenDate.localeCompare(a.t.takenDate)); // newest first
+      .filter(({ inv, dayEvents }) => {
+        // A chosen day shows deals taken out or paid towards that day.
+        if (day && dayEvents.length === 0) return false;
+        return (
+          !q ||
+          inv.customerName.toLowerCase().includes(q) ||
+          inv.receiptNo.toLowerCase().includes(q) ||
+          inv.active.some((t) => t.itemName.toLowerCase().includes(q))
+        );
+      })
+      .sort((a, b) => b.inv.takenDate.localeCompare(a.inv.takenDate)); // newest first
   }, [outstanding, search, day]);
 
   return (
     <div className="space-y-5">
-      <PageHeader title="Outstanding" subtitle="Every item out with a customer that still has a balance owing." />
+      <PageHeader title="Outstanding" subtitle="Every sale out with a customer that still has a balance owing — one row per invoice." />
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard label="Outstanding Deals" value={stats.count} icon={Clock} tone="amber" />
@@ -105,53 +115,82 @@ export default function OutstandingPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
-                {filtered.map(({ t, dayEvents }) => (
-                  <tr key={t.id} className="hover:bg-surface/60">
-                    <td className="px-5 py-3">
-                      <div className="flex items-center gap-3">
-                        <ProductIcon category={t.itemCategory} size="sm" />
-                        <div className="min-w-0">
-                          <p className="truncate text-sm font-medium text-ink">{t.itemName}</p>
-                          <div className="mt-1 flex items-center gap-1.5">
-                            <Badge tone={conditionTone(t.itemCondition)}>{t.itemCondition}</Badge>
-                            {t.itemSimType && <Badge tone={simTypeTone(t.itemSimType)}>{t.itemSimType}</Badge>}
-                            <span className="text-xs text-ink-faint">{t.itemCategory}</span>
+                {filtered.map(({ inv, dayEvents }) => {
+                  const first = inv.active[0];
+                  const multi = inv.active.length > 1;
+                  const returnActions = inv.open.map((t) => ({
+                    label: multi ? `Return ${t.itemName}` : 'Return item',
+                    icon: Undo2,
+                    onClick: () => setReturnTarget(t),
+                  }));
+                  return (
+                    <tr key={inv.key} className="align-top hover:bg-surface/60">
+                      <td className="px-5 py-3">
+                        <div className="flex items-start gap-3">
+                          <ProductIcon category={first.itemCategory} size="sm" />
+                          <div className="min-w-0">
+                            {multi ? (
+                              <>
+                                <p className="text-sm font-medium text-ink">
+                                  {inv.active.length} items <span className="font-normal text-ink-faint">· {inv.receiptNo}</span>
+                                </p>
+                                <ul className="mt-1 space-y-0.5">
+                                  {inv.active.map((t) => (
+                                    <li key={t.id} className="flex items-center gap-1.5 text-xs text-ink-soft">
+                                      <span className="truncate">{t.itemName}</span>
+                                      {t.status === 'completed' && <span className="shrink-0 font-medium text-emerald-600">Paid</span>}
+                                    </li>
+                                  ))}
+                                </ul>
+                              </>
+                            ) : (
+                              <>
+                                <p className="truncate text-sm font-medium text-ink">{first.itemName}</p>
+                                <div className="mt-1 flex items-center gap-1.5">
+                                  <Badge tone={conditionTone(first.itemCondition)}>{first.itemCondition}</Badge>
+                                  {first.itemSimType && <Badge tone={simTypeTone(first.itemSimType)}>{first.itemSimType}</Badge>}
+                                  <span className="text-xs text-ink-faint">{first.itemCategory}</span>
+                                </div>
+                              </>
+                            )}
                           </div>
                         </div>
-                      </div>
-                    </td>
-                    <td className="px-5 py-3 text-ink-soft">
-                      {t.customerName}
-                      {t.customerPhone && <p className="text-xs text-ink-faint">{t.customerPhone}</p>}
-                    </td>
-                    <td className="px-5 py-3 text-ink-soft">
-                      {formatDateTime(t.takenDate)}
-                      <p className="text-xs font-medium text-amber-600">Outstanding {pendingDuration(t.takenDate)}</p>
-                      {day && <p className="text-[11px] text-brand-600 dark:text-brand-400">On this day: {describeDay(dayEvents)}</p>}
-                    </td>
-                    <td className="px-5 py-3 text-ink">
-                      {formatCurrency(t.amountPaid, currencySymbol)}
-                      <span className="text-ink-faint"> / {formatCurrency(t.totalAmount, currencySymbol)}</span>
-                    </td>
-                    <td className="px-5 py-3 font-semibold text-rose-600">{formatCurrency(t.totalAmount - t.amountPaid, currencySymbol)}</td>
-                    <td className="px-5 py-3">
-                      <div className="flex flex-col gap-1">
-                        <Badge tone="amber">Outstanding</Badge>
-                        <Badge tone={paymentStatusTone(t.paymentStatus)}>{t.paymentStatus === 'partial' ? 'Partial payment' : 'Unpaid'}</Badge>
-                      </div>
-                    </td>
-                    <td className="px-5 py-3 text-ink-soft">{t.staffName}</td>
-                    <td className="px-5 py-3 text-right">
-                      <ActionMenu
-                        items={[
-                          { label: 'View invoice', icon: Eye, onClick: () => window.open(`/receipt/${t.id}`, '_blank') },
-                          { label: 'Record payment', icon: Wallet, onClick: () => setPaymentTxn(t) },
-                          { label: 'Return item', icon: Undo2, onClick: () => setReturnTarget(t) },
-                        ]}
-                      />
-                    </td>
-                  </tr>
-                ))}
+                      </td>
+                      <td className="px-5 py-3 text-ink-soft">
+                        {inv.customerName}
+                        {inv.customerPhone && <p className="text-xs text-ink-faint">{inv.customerPhone}</p>}
+                      </td>
+                      <td className="px-5 py-3 text-ink-soft">
+                        {formatDateTime(inv.takenDate)}
+                        <p className="text-xs font-medium text-amber-600">Outstanding {pendingDuration(inv.takenDate)}</p>
+                        {day && <p className="text-[11px] text-brand-600 dark:text-brand-400">On this day: {describeDay(dayEvents)}</p>}
+                      </td>
+                      <td className="px-5 py-3 text-ink">
+                        {formatCurrency(inv.paid, currencySymbol)}
+                        <span className="text-ink-faint"> / {formatCurrency(inv.total, currencySymbol)}</span>
+                      </td>
+                      <td className="px-5 py-3 font-semibold text-rose-600">{formatCurrency(inv.balance, currencySymbol)}</td>
+                      <td className="px-5 py-3">
+                        <div className="flex flex-col gap-1">
+                          <Badge tone="amber">Outstanding</Badge>
+                          <Badge tone={paymentStatusTone(inv.status === 'partial' ? 'partial' : 'unpaid')}>
+                            {inv.status === 'partial' ? 'Partial payment' : 'Unpaid'}
+                          </Badge>
+                        </div>
+                      </td>
+                      <td className="px-5 py-3 text-ink-soft">{inv.staffName}</td>
+                      <td className="px-5 py-3 text-right">
+                        <ActionMenu
+                          items={[
+                            { label: 'View invoice', icon: Eye, onClick: () => window.open(`/receipt/${first.id}`, '_blank') },
+                            { label: 'Record payment', icon: Wallet, onClick: () => setPaymentTxn(inv.open[0]) },
+                            ...returnActions,
+                          ]}
+                        />
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -162,7 +201,7 @@ export default function OutstandingPage() {
       <ConfirmDialog
         open={!!returnTarget}
         title="Return item"
-        message={`Are you sure ${returnTarget?.customerName} is returning "${returnTarget?.itemName}"?`}
+        message={returnMessage(transactions, returnTarget, currencySymbol)}
         confirmLabel="Yes"
         cancelLabel="No"
         onCancel={() => setReturnTarget(null)}

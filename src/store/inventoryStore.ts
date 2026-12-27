@@ -5,6 +5,7 @@ import { useNotificationStore } from './notificationStore';
 import { useSettingsStore } from './settingsStore';
 import { useAuthStore } from './authStore';
 import { ordinal } from '../lib/ordinal';
+import { allocatePayment, compareLines, getInvoiceLines } from '../lib/invoice';
 import type { Condition, InventoryItem, ItemStatus, PaymentRecord, PaymentStatus, SimType, Transaction, TransactionStatus } from '../types';
 
 /** Edit/delete are admin-only — also enforced by the database (migration 0018). */
@@ -94,6 +95,7 @@ interface TxnRow {
   notes: string | null;
   staff_name: string;
   receipt_no: string;
+  order_id?: string | null;
   payments?: PaymentRow[];
 }
 
@@ -120,6 +122,7 @@ function mapTxn(r: TxnRow): Transaction {
     notes: r.notes ?? undefined,
     staffName: r.staff_name,
     receiptNo: r.receipt_no,
+    orderId: r.order_id ?? undefined,
   };
 }
 
@@ -132,15 +135,33 @@ function logActivity(subject: string, body: string, from: string) {
   useNotificationStore.getState().logActivity(subject, body, from);
 }
 
-function announceSale(itemName: string, customerName: string, transactions: Transaction[]) {
+function announceSale(itemName: string, customerName: string, transactions: Transaction[], count = 1) {
   const todayKey = new Date().toDateString();
   const salesToday = transactions.filter(
     (t) => t.status === 'completed' && t.completedDate && new Date(t.completedDate).toDateString() === todayKey
   ).length;
   useToastStore.getState().push({
     title: 'Sale completed 🎉',
-    message: `${itemName} sold to ${customerName} — the ${ordinal(salesToday)} sale today.`,
+    message:
+      count > 1
+        ? `${count} items sold to ${customerName} — ${salesToday} items sold today.`
+        : `${itemName} sold to ${customerName} — the ${ordinal(salesToday)} sale today.`,
   });
+}
+
+/** "iPhone 15", or "iPhone 15, Galaxy S24 and 1 more" for several items. */
+function itemList(names: string[]): string {
+  if (names.length <= 2) return names.map((n) => `"${n}"`).join(' and ');
+  return `"${names[0]}", "${names[1]}" and ${names.length - 2} more`;
+}
+
+/** Next free invoice number, from the highest one in use. */
+function nextReceiptNo(transactions: Transaction[], bump = 0): string {
+  const highest = transactions.reduce((max, t) => {
+    const n = Number(/(\d+)$/.exec(t.receiptNo)?.[1] ?? 0);
+    return n > max ? n : max;
+  }, 0);
+  return `RCT-${String(highest + 1 + bump).padStart(5, '0')}`;
 }
 
 function announceError(message: string) {
@@ -171,6 +192,29 @@ interface TakeOutInput {
   amountPaid: number;
   staffName: string;
   notes?: string;
+}
+
+export interface SaleLine {
+  itemId: string;
+  /** Agreed price for this one item. */
+  price: number;
+}
+
+export interface SellInput {
+  lines: SaleLine[];
+  customerName: string;
+  customerPhone?: string;
+  /** Paid now, for the whole invoice. */
+  amountPaid: number;
+  staffName: string;
+  notes?: string;
+}
+
+interface LineUpdate {
+  txn: Transaction;
+  amountPaid: number;
+  paymentStatus: PaymentStatus;
+  fullyPaid: boolean;
 }
 
 function computePaymentStatus(totalAmount: number, amountPaid: number): PaymentStatus {
@@ -236,6 +280,82 @@ function subscribeToInventoryRealtime(set: (fn: (state: InventoryState) => Parti
     .subscribe();
 }
 
+type StoreSet = (partial: Partial<InventoryState>) => void;
+type StoreGet = () => InventoryState;
+
+/**
+ * Records `amount` against an invoice's open items, paying them off one at a
+ * time in line order. Items that become fully paid are marked sold.
+ * Returns the per-item changes, or null if nothing could be saved.
+ */
+async function applyPayment(open: Transaction[], amount: number, recordedBy: string, set: StoreSet, get: StoreGet): Promise<LineUpdate[] | null> {
+  const lines = [...open].sort(compareLines);
+  const alloc = allocatePayment(
+    lines.map((t) => ({ id: t.id, balance: t.totalAmount - t.amountPaid })),
+    amount
+  );
+  if (alloc.size === 0) return null;
+  const now = new Date().toISOString();
+
+  const { data: payData, error: payErr } = await supabase
+    .from('payments')
+    .insert([...alloc].map(([id, part]) => ({ transaction_id: id, amount: part, date: now, recorded_by: recordedBy })))
+    .select();
+  if (payErr || !payData) {
+    announceError(payErr?.message ?? 'Could not record payment');
+    return null;
+  }
+
+  const updates: LineUpdate[] = [];
+  for (const t of lines) {
+    const part = alloc.get(t.id);
+    if (!part) continue;
+    const amountPaid = t.amountPaid + part;
+    const paymentStatus = computePaymentStatus(t.totalAmount, amountPaid);
+    const fullyPaid = paymentStatus === 'paid';
+    const { error } = await supabase
+      .from('transactions')
+      .update({
+        amount_paid: amountPaid,
+        payment_status: paymentStatus,
+        status: fullyPaid ? 'completed' : t.status,
+        completed_date: fullyPaid ? now : t.completedDate ?? null,
+      })
+      .eq('id', t.id);
+    if (error) {
+      announceError(error.message);
+      continue;
+    }
+    updates.push({ txn: t, amountPaid, paymentStatus, fullyPaid });
+  }
+
+  const soldItemIds = updates.filter((u) => u.fullyPaid).map((u) => u.txn.itemId);
+  if (soldItemIds.length) {
+    const { error: itemErr } = await supabase.from('inventory_items').update({ status: 'sold' }).in('id', soldItemIds);
+    if (itemErr) announceError(itemErr.message);
+  }
+
+  const newPayments = new Map<string, PaymentRecord>();
+  for (const p of payData as PaymentRow[]) newPayments.set(p.transaction_id, mapPayment(p));
+  set({
+    transactions: get().transactions.map((t) => {
+      const u = updates.find((x) => x.txn.id === t.id);
+      if (!u) return t;
+      const payment = newPayments.get(t.id);
+      return {
+        ...t,
+        amountPaid: u.amountPaid,
+        paymentStatus: u.paymentStatus,
+        status: u.fullyPaid ? 'completed' : t.status,
+        completedDate: u.fullyPaid ? now : t.completedDate,
+        payments: payment && !t.payments.some((p) => p.id === payment.id) ? [...t.payments, payment] : t.payments,
+      };
+    }),
+    items: soldItemIds.length ? get().items.map((i) => (soldItemIds.includes(i.id) ? { ...i, status: 'sold' } : i)) : get().items,
+  });
+  return updates;
+}
+
 interface InventoryState {
   items: InventoryItem[];
   transactions: Transaction[];
@@ -248,6 +368,9 @@ interface InventoryState {
   deleteItem: (id: string, deletedBy: string) => Promise<void>;
 
   takeOutItem: (input: TakeOutInput) => Promise<void>;
+  /** Sell or release one or more items on one invoice. Resolves true when saved. */
+  sellItems: (input: SellInput) => Promise<boolean>;
+  /** A payment toward the whole invoice `transactionId` is on. */
   addPayment: (transactionId: string, amount: number, recordedBy: string) => Promise<void>;
   returnItem: (transactionId: string, returnedBy: string) => Promise<void>;
 }
@@ -413,138 +536,144 @@ export const useInventoryStore = create<InventoryState>()((set, get) => ({
   },
 
   takeOutItem: async ({ itemId, customerName, customerPhone, totalAmount, amountPaid, staffName, notes }) => {
-    const item = get().items.find((i) => i.id === itemId);
-    if (!item || item.status !== 'in_stock') return;
+    await get().sellItems({ lines: [{ itemId, price: totalAmount }], customerName, customerPhone, amountPaid, staffName, notes });
+  },
 
-    const paymentStatus = computePaymentStatus(totalAmount, amountPaid);
+  sellItems: async ({ lines, customerName, customerPhone, amountPaid, staffName, notes }) => {
+    const chosen = lines
+      .map((l) => ({ line: l, item: get().items.find((i) => i.id === l.itemId) }))
+      .filter((x): x is { line: SaleLine; item: InventoryItem } => !!x.item);
+    if (chosen.length === 0 || chosen.length !== lines.length) {
+      announceError('One of the items could not be found. Refresh and try again.');
+      return false;
+    }
+    const taken = chosen.find((x) => x.item.status !== 'in_stock');
+    if (taken) {
+      announceError(`"${taken.item.name}" is no longer in stock — remove it from the sale and try again.`);
+      return false;
+    }
+
+    // Same line order as the invoice shows, so the payment fills items top-down.
+    chosen.sort((a, b) => a.item.name.localeCompare(b.item.name, undefined, { numeric: true }) || a.item.id.localeCompare(b.item.id));
+    const alloc = allocatePayment(
+      chosen.map((x) => ({ id: x.item.id, balance: x.line.price })),
+      amountPaid
+    );
+
     const now = new Date().toISOString();
-    const fullyPaid = paymentStatus === 'paid';
-    const receiptNo = `RCT-${String(get().transactions.length + 1).padStart(5, '0')}`;
+    const orderId = crypto.randomUUID();
+    const buildRows = (receiptNo: string) =>
+      chosen.map(({ line, item }) => {
+        const paid = alloc.get(item.id) ?? 0;
+        const paymentStatus = computePaymentStatus(line.price, paid);
+        const fullyPaid = paymentStatus === 'paid';
+        return {
+          item_id: item.id,
+          item_name: item.name,
+          item_category: item.category,
+          item_brand: item.brand,
+          item_condition: item.condition,
+          item_sim_type: item.simType ?? null,
+          item_color: item.color,
+          customer_name: customerName.trim(),
+          customer_phone: customerPhone?.trim() || null,
+          total_amount: line.price,
+          amount_paid: paid,
+          payment_status: paymentStatus,
+          status: fullyPaid ? 'completed' : 'with_customer',
+          taken_date: now,
+          completed_date: fullyPaid ? now : null,
+          notes: notes?.trim() || null,
+          staff_name: staffName,
+          receipt_no: receiptNo,
+          order_id: orderId,
+        };
+      });
 
-    const { data: txnData, error: txnErr } = await supabase
-      .from('transactions')
-      .insert({
-        item_id: itemId,
-        item_name: item.name,
-        item_category: item.category,
-        item_brand: item.brand,
-        item_condition: item.condition,
-        item_sim_type: item.simType ?? null,
-        item_color: item.color,
-        customer_name: customerName.trim(),
-        customer_phone: customerPhone?.trim() || null,
-        total_amount: totalAmount,
-        amount_paid: amountPaid,
-        payment_status: paymentStatus,
-        status: fullyPaid ? 'completed' : 'with_customer',
-        taken_date: now,
-        completed_date: fullyPaid ? now : null,
-        notes: notes?.trim() || null,
-        staff_name: staffName,
-        receipt_no: receiptNo,
-      })
-      .select()
-      .single();
-    if (txnErr || !txnData) {
-      announceError(txnErr?.message ?? 'Could not record transaction');
-      return;
+    // Another device may take the same invoice number at the same moment:
+    // the database refuses it (23505), so try the next number.
+    let txnRows: TxnRow[] | null = null;
+    let lastError = '';
+    for (let attempt = 0; attempt < 4 && !txnRows; attempt++) {
+      const { data, error } = await supabase.from('transactions').insert(buildRows(nextReceiptNo(get().transactions, attempt))).select();
+      if (!error && data) txnRows = data as TxnRow[];
+      else {
+        lastError = error?.message ?? 'Could not record the sale';
+        if (error?.code !== '23505') break;
+      }
+    }
+    if (!txnRows) {
+      announceError(lastError);
+      return false;
     }
 
-    let payments: PaymentRecord[] = [];
-    if (amountPaid > 0) {
-      const { data: payData, error: payErr } = await supabase
-        .from('payments')
-        .insert({ transaction_id: txnData.id, amount: amountPaid, date: now, recorded_by: staffName })
-        .select()
-        .single();
-      if (!payErr && payData) payments = [mapPayment(payData as PaymentRow)];
+    const paymentRows = txnRows
+      .filter((r) => Number(r.amount_paid) > 0)
+      .map((r) => ({ transaction_id: r.id, amount: Number(r.amount_paid), date: now, recorded_by: staffName }));
+    const paymentsByTxn = new Map<string, PaymentRecord[]>();
+    if (paymentRows.length) {
+      const { data: payData, error: payErr } = await supabase.from('payments').insert(paymentRows).select();
+      if (payErr) announceError(payErr.message);
+      for (const p of (payData ?? []) as PaymentRow[]) paymentsByTxn.set(p.transaction_id, [mapPayment(p)]);
     }
 
-    const { error: itemErr } = await supabase
-      .from('inventory_items')
-      .update({ status: fullyPaid ? 'sold' : 'out' })
-      .eq('id', itemId);
-    if (itemErr) announceError(itemErr.message);
+    const soldIds = txnRows.filter((r) => r.status === 'completed').map((r) => r.item_id);
+    const outIds = txnRows.filter((r) => r.status !== 'completed').map((r) => r.item_id);
+    for (const [ids, status] of [
+      [soldIds, 'sold'],
+      [outIds, 'out'],
+    ] as const) {
+      if (!ids.length) continue;
+      const { error: itemErr } = await supabase.from('inventory_items').update({ status }).in('id', ids);
+      if (itemErr) announceError(itemErr.message);
+    }
 
-    const transaction: Transaction = { ...mapTxn(txnData as TxnRow), payments };
+    const newTxns = txnRows.map((r) => ({ ...mapTxn(r), payments: paymentsByTxn.get(r.id) ?? [] }));
     set({
-      items: get().items.map((i) => (i.id === itemId ? { ...i, status: fullyPaid ? 'sold' : 'out' } : i)),
-      transactions: [transaction, ...get().transactions],
+      items: get().items.map((i) =>
+        soldIds.includes(i.id) ? { ...i, status: 'sold' as const } : outIds.includes(i.id) ? { ...i, status: 'out' as const } : i
+      ),
+      transactions: [...newTxns, ...get().transactions.filter((t) => !newTxns.some((n) => n.id === t.id))],
     });
 
+    const total = chosen.reduce((sum, x) => sum + x.line.price, 0);
+    const owing = total - Math.min(amountPaid, total);
+    const names = chosen.map((x) => x.item.name);
+    const customer = customerName.trim();
+    const receiptNo = newTxns[0].receiptNo;
     logActivity(
-      fullyPaid ? 'Sale recorded' : 'Item released',
-      `${staffName} ${fullyPaid ? 'sold' : 'released'} "${item.name}" to ${transaction.customerName}${
-        fullyPaid ? ' (paid in full).' : ` — ${fmtMoney(totalAmount - amountPaid)} still owing.`
+      owing <= 0 ? 'Sale recorded' : 'Item released',
+      `${staffName} ${owing <= 0 ? 'sold' : 'released'} ${itemList(names)} to ${customer} on invoice ${receiptNo}${
+        owing <= 0 ? ' (paid in full).' : ` — ${fmtMoney(owing)} still owing.`
       }`,
       staffName
     );
-    if (fullyPaid) announceSale(item.name, transaction.customerName, get().transactions);
+    if (soldIds.length) announceSale(names[0], customer, get().transactions, soldIds.length);
+    return true;
   },
 
   addPayment: async (transactionId, amount, recordedBy) => {
     const txn = get().transactions.find((t) => t.id === transactionId);
-    if (!txn || txn.status !== 'with_customer' || amount <= 0) return;
+    if (!txn || amount <= 0) return;
+    const open = getInvoiceLines(get().transactions, txn).filter((t) => t.status === 'with_customer');
+    if (open.length === 0) return;
 
-    const newAmountPaid = txn.amountPaid + amount;
-    const paymentStatus = computePaymentStatus(txn.totalAmount, newAmountPaid);
-    const fullyPaid = paymentStatus === 'paid';
-    const now = new Date().toISOString();
+    const balance = open.reduce((sum, t) => sum + (t.totalAmount - t.amountPaid), 0);
+    const pay = Math.min(amount, balance);
+    const updates = await applyPayment(open, pay, recordedBy, set, get);
+    if (!updates) return;
 
-    const { data: payData, error: payErr } = await supabase
-      .from('payments')
-      .insert({ transaction_id: transactionId, amount, date: now, recorded_by: recordedBy })
-      .select()
-      .single();
-    if (payErr || !payData) {
-      announceError(payErr?.message ?? 'Could not record payment');
-      return;
-    }
-
-    const { error: txnErr } = await supabase
-      .from('transactions')
-      .update({
-        amount_paid: newAmountPaid,
-        payment_status: paymentStatus,
-        status: fullyPaid ? 'completed' : txn.status,
-        completed_date: fullyPaid ? now : txn.completedDate ?? null,
-      })
-      .eq('id', transactionId);
-    if (txnErr) {
-      announceError(txnErr.message);
-      return;
-    }
-
-    if (fullyPaid) {
-      const { error: itemErr } = await supabase.from('inventory_items').update({ status: 'sold' }).eq('id', txn.itemId);
-      if (itemErr) announceError(itemErr.message);
-    }
-
-    const newPayment = mapPayment(payData as PaymentRow);
-    set({
-      transactions: get().transactions.map((t) =>
-        t.id === transactionId
-          ? {
-              ...t,
-              amountPaid: newAmountPaid,
-              paymentStatus,
-              status: fullyPaid ? 'completed' : t.status,
-              completedDate: fullyPaid ? now : t.completedDate,
-              payments: [...t.payments, newPayment],
-            }
-          : t
-      ),
-      items: fullyPaid ? get().items.map((i) => (i.id === txn.itemId ? { ...i, status: 'sold' } : i)) : get().items,
-    });
-
+    const newlySold = updates.filter((u) => u.fullyPaid);
+    const left = balance - pay;
+    const lineLabel = open.length > 1 ? `invoice ${txn.receiptNo}` : `"${txn.itemName}"`;
     logActivity(
       'Payment recorded',
-      `${recordedBy} recorded ${fmtMoney(amount)} from ${txn.customerName} for "${txn.itemName}"${
-        fullyPaid ? ' — balance now fully paid.' : ` — ${fmtMoney(txn.totalAmount - newAmountPaid)} still owing.`
+      `${recordedBy} recorded ${fmtMoney(pay)} from ${txn.customerName} for ${lineLabel}${
+        left <= 0 ? ' — balance now fully paid.' : ` — ${fmtMoney(left)} still owing.`
       }`,
       recordedBy
     );
-    if (fullyPaid) announceSale(txn.itemName, txn.customerName, get().transactions);
+    if (newlySold.length) announceSale(newlySold[0].txn.itemName, txn.customerName, get().transactions, newlySold.length);
   },
 
   returnItem: async (transactionId, returnedBy) => {
@@ -570,6 +699,38 @@ export const useInventoryStore = create<InventoryState>()((set, get) => ({
       transactions: get().transactions.map((t) => (t.id === transactionId ? { ...t, status: 'returned', returnedDate: now } : t)),
       items: get().items.map((i) => (i.id === txn.itemId ? { ...i, status: 'in_stock' } : i)),
     });
-    logActivity('Item returned', `${returnedBy} marked "${txn.itemName}" as returned by ${txn.customerName}.`, returnedBy);
+
+    // On a multi-item invoice, money already paid toward the returned item
+    // moves to the invoice's other unpaid items instead of being lost.
+    let moved = 0;
+    if (txn.amountPaid > 0) {
+      const others = getInvoiceLines(get().transactions, txn).filter((t) => t.id !== txn.id && t.status === 'with_customer');
+      const othersBalance = others.reduce((sum, t) => sum + (t.totalAmount - t.amountPaid), 0);
+      const toMove = Math.min(txn.amountPaid, othersBalance);
+      if (toMove > 0) {
+        const { error: moveErr } = await supabase
+          .from('transactions')
+          .update({ amount_paid: txn.amountPaid - toMove, payment_status: computePaymentStatus(txn.totalAmount, txn.amountPaid - toMove) })
+          .eq('id', txn.id);
+        if (moveErr) announceError(moveErr.message);
+        else {
+          set({
+            transactions: get().transactions.map((t) =>
+              t.id === txn.id ? { ...t, amountPaid: txn.amountPaid - toMove, paymentStatus: computePaymentStatus(txn.totalAmount, txn.amountPaid - toMove) } : t
+            ),
+          });
+          const updates = await applyPayment(others, toMove, `${returnedBy} (moved from returned ${txn.itemName})`, set, get);
+          if (updates) moved = toMove;
+        }
+      }
+    }
+
+    logActivity(
+      'Item returned',
+      `${returnedBy} marked "${txn.itemName}" as returned by ${txn.customerName}${
+        moved > 0 ? ` — ${fmtMoney(moved)} already paid for it was moved to the other items on invoice ${txn.receiptNo}.` : '.'
+      }`,
+      returnedBy
+    );
   },
 }));
