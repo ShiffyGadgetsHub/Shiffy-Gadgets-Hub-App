@@ -277,6 +277,18 @@ function subscribeToInventoryRealtime(set: (fn: (state: InventoryState) => Parti
         ),
       }));
     })
+    .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'payments' }, (payload) => {
+      // A returned item's payment record moved to another item, or shrank.
+      const paymentRow = payload.new as PaymentRow;
+      const payment = mapPayment(paymentRow);
+      set((state) => ({
+        transactions: state.transactions.map((t) => {
+          const without = t.payments.filter((p) => p.id !== payment.id);
+          if (t.id === paymentRow.transaction_id) return { ...t, payments: [...without, payment].sort((a, b) => a.date.localeCompare(b.date)) };
+          return without.length === t.payments.length ? t : { ...t, payments: without };
+        }),
+      }));
+    })
     .subscribe();
 }
 
@@ -306,6 +318,27 @@ async function applyPayment(open: Transaction[], amount: number, recordedBy: str
     return null;
   }
 
+  const added = new Map<string, PaymentRecord[]>();
+  for (const p of payData as PaymentRow[]) added.set(p.transaction_id, [...(added.get(p.transaction_id) ?? []), mapPayment(p)]);
+  return saveLineTotals(lines, alloc, set, get, (t) => {
+    const extra = (added.get(t.id) ?? []).filter((p) => !t.payments.some((x) => x.id === p.id));
+    return extra.length ? [...t.payments, ...extra] : t.payments;
+  });
+}
+
+/**
+ * Adds `alloc` (money per item) to each item's amount paid, completing
+ * items that are now fully paid and marking their units sold. `payments`
+ * gives each changed item's new payment history for the local state.
+ */
+async function saveLineTotals(
+  lines: Transaction[],
+  alloc: Map<string, number>,
+  set: StoreSet,
+  get: StoreGet,
+  payments: (t: Transaction) => PaymentRecord[]
+): Promise<LineUpdate[]> {
+  const now = new Date().toISOString();
   const updates: LineUpdate[] = [];
   for (const t of lines) {
     const part = alloc.get(t.id);
@@ -335,25 +368,103 @@ async function applyPayment(open: Transaction[], amount: number, recordedBy: str
     if (itemErr) announceError(itemErr.message);
   }
 
-  const newPayments = new Map<string, PaymentRecord>();
-  for (const p of payData as PaymentRow[]) newPayments.set(p.transaction_id, mapPayment(p));
   set({
     transactions: get().transactions.map((t) => {
       const u = updates.find((x) => x.txn.id === t.id);
       if (!u) return t;
-      const payment = newPayments.get(t.id);
       return {
         ...t,
         amountPaid: u.amountPaid,
         paymentStatus: u.paymentStatus,
         status: u.fullyPaid ? 'completed' : t.status,
         completedDate: u.fullyPaid ? now : t.completedDate,
-        payments: payment && !t.payments.some((p) => p.id === payment.id) ? [...t.payments, payment] : t.payments,
+        payments: payments(t),
       };
     }),
     items: soldItemIds.length ? get().items.map((i) => (soldItemIds.includes(i.id) ? { ...i, status: 'sold' } : i)) : get().items,
   });
   return updates;
+}
+
+/**
+ * Returning an item from a multi-item invoice: moves up to `amount` of the
+ * money paid for it to the invoice's other unpaid items by RE-POINTING its
+ * existing payment records (newest first), splitting a record in two when
+ * only part of it moves. Every item's payment history then still adds up
+ * to what it shows as paid, with the real payment dates.
+ * Returns how much was moved.
+ */
+async function movePaymentsToOthers(from: Transaction, others: Transaction[], amount: number, set: StoreSet, get: StoreGet): Promise<number> {
+  const lines = [...others].sort(compareLines);
+  const queue = [
+    ...allocatePayment(
+      lines.map((t) => ({ id: t.id, balance: t.totalAmount - t.amountPaid })),
+      amount
+    ),
+  ].map(([id, need]) => ({ id, need }));
+
+  // New payment history per item, built up as records move.
+  const history = new Map<string, PaymentRecord[]>(get().transactions.map((t) => [t.id, [...t.payments]]));
+  const moveTo = (id: string, p: PaymentRecord) => history.set(id, [...(history.get(id) ?? []), p].sort((a, b) => a.date.localeCompare(b.date)));
+  const alloc = new Map<string, number>();
+  let qi = 0;
+
+  for (const row of [...from.payments].sort((a, b) => b.date.localeCompare(a.date))) {
+    let remaining = row.amount;
+    while (remaining > 0 && qi < queue.length) {
+      const target = queue[qi];
+      const part = Math.min(remaining, target.need);
+      if (part === remaining) {
+        // What is left of this record moves whole: re-point it.
+        const { error } = await supabase.from('payments').update({ transaction_id: target.id, amount: part }).eq('id', row.id);
+        if (error) {
+          announceError(error.message);
+          return [...alloc.values()].reduce((s, v) => s + v, 0);
+        }
+        history.set(from.id, (history.get(from.id) ?? []).filter((p) => p.id !== row.id));
+        moveTo(target.id, { ...row, amount: part });
+      } else {
+        // Only part moves: the moved part becomes a new record with the same
+        // date and person; the original keeps the rest.
+        const { data, error } = await supabase
+          .from('payments')
+          .insert({ transaction_id: target.id, amount: part, date: row.date, recorded_by: row.recordedBy })
+          .select()
+          .single();
+        if (error || !data) {
+          announceError(error?.message ?? 'Could not move the payment');
+          return [...alloc.values()].reduce((s, v) => s + v, 0);
+        }
+        const { error: cutErr } = await supabase.from('payments').update({ amount: remaining - part }).eq('id', row.id);
+        if (cutErr) announceError(cutErr.message);
+        history.set(from.id, (history.get(from.id) ?? []).map((p) => (p.id === row.id ? { ...p, amount: remaining - part } : p)));
+        moveTo(target.id, mapPayment(data as PaymentRow));
+      }
+      remaining -= part;
+      target.need -= part;
+      alloc.set(target.id, (alloc.get(target.id) ?? 0) + part);
+      if (target.need <= 0) qi++;
+    }
+    if (qi >= queue.length) break;
+  }
+
+  const moved = [...alloc.values()].reduce((s, v) => s + v, 0);
+  if (moved <= 0) return 0;
+
+  const fromPaid = from.amountPaid - moved;
+  const { error: fromErr } = await supabase
+    .from('transactions')
+    .update({ amount_paid: fromPaid, payment_status: computePaymentStatus(from.totalAmount, fromPaid) })
+    .eq('id', from.id);
+  if (fromErr) announceError(fromErr.message);
+  set({
+    transactions: get().transactions.map((t) =>
+      t.id === from.id ? { ...t, amountPaid: fromPaid, paymentStatus: computePaymentStatus(from.totalAmount, fromPaid), payments: history.get(from.id) ?? [] } : t
+    ),
+  });
+
+  await saveLineTotals(lines, alloc, set, get, (t) => history.get(t.id) ?? t.payments);
+  return moved;
 }
 
 interface InventoryState {
@@ -708,20 +819,8 @@ export const useInventoryStore = create<InventoryState>()((set, get) => ({
       const othersBalance = others.reduce((sum, t) => sum + (t.totalAmount - t.amountPaid), 0);
       const toMove = Math.min(txn.amountPaid, othersBalance);
       if (toMove > 0) {
-        const { error: moveErr } = await supabase
-          .from('transactions')
-          .update({ amount_paid: txn.amountPaid - toMove, payment_status: computePaymentStatus(txn.totalAmount, txn.amountPaid - toMove) })
-          .eq('id', txn.id);
-        if (moveErr) announceError(moveErr.message);
-        else {
-          set({
-            transactions: get().transactions.map((t) =>
-              t.id === txn.id ? { ...t, amountPaid: txn.amountPaid - toMove, paymentStatus: computePaymentStatus(txn.totalAmount, txn.amountPaid - toMove) } : t
-            ),
-          });
-          const updates = await applyPayment(others, toMove, `${returnedBy} (moved from returned ${txn.itemName})`, set, get);
-          if (updates) moved = toMove;
-        }
+        const fresh = get().transactions.find((t) => t.id === txn.id) ?? txn;
+        moved = await movePaymentsToOthers(fresh, others, toMove, set, get);
       }
     }
 
