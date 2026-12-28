@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { supabase } from '../lib/supabaseClient';
+import { friendlyError, supabase } from '../lib/supabaseClient';
 import { useToastStore } from './toastStore';
 import { useNotificationStore } from './notificationStore';
 import { useSettingsStore } from './settingsStore';
@@ -165,7 +165,7 @@ function nextReceiptNo(transactions: Transaction[], bump = 0): string {
 }
 
 function announceError(message: string) {
-  useToastStore.getState().push({ title: 'Something went wrong', message, tone: 'warning' });
+  useToastStore.getState().push({ title: 'Something went wrong', message: friendlyError(message), tone: 'warning' });
 }
 
 export interface AddStockLine {

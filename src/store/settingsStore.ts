@@ -1,10 +1,10 @@
 import { create } from 'zustand';
-import { supabase } from '../lib/supabaseClient';
+import { friendlyError, supabase } from '../lib/supabaseClient';
 import { useToastStore } from './toastStore';
 import type { StoreSettings } from '../types';
 
 function announceError(message: string) {
-  useToastStore.getState().push({ title: 'Could not save settings', message, tone: 'warning' });
+  useToastStore.getState().push({ title: 'Could not save settings', message: friendlyError(message), tone: 'warning' });
 }
 
 interface SettingsRow {

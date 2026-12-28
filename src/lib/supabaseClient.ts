@@ -19,4 +19,45 @@ if (!supabaseUrl || !supabaseAnonKey) {
 // per tab (see lib/area.ts), each tab keeps its own independent session.
 export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
   auth: { storageKey: `sb-shiffy-${getArea()}-auth` },
+  global: { fetch: fetchRenewingLogin },
 });
+
+/**
+ * The login token lasts about an hour and is renewed in the background,
+ * but a laptop that slept, a throttled tab or a wrong device clock can
+ * still send an expired one ("JWT expired"). When the database says so,
+ * renew the login once and repeat the request, so the sale or payment
+ * goes through instead of failing.
+ */
+let renewing: Promise<string | null> | null = null;
+
+function renewToken(): Promise<string | null> {
+  renewing ??= supabase.auth
+    .refreshSession()
+    .then(({ data, error }) => (error ? null : data.session?.access_token ?? null))
+    .catch(() => null)
+    .finally(() => {
+      renewing = null;
+    });
+  return renewing;
+}
+
+async function fetchRenewingLogin(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  const res = await fetch(input, init);
+  const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+  // Never for the login service itself (that is what renews the token).
+  if (res.status !== 401 || url.includes('/auth/v1/')) return res;
+  const body = await res.clone().text().catch(() => '');
+  if (!/jwt expired/i.test(body)) return res;
+
+  const token = await renewToken();
+  if (!token) return res;
+  const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
+  headers.set('Authorization', `Bearer ${token}`);
+  return fetch(input, { ...init, headers });
+}
+
+/** Turns "JWT expired" into words staff understand. */
+export function friendlyError(message: string): string {
+  return /jwt expired/i.test(message) ? 'Your login has expired. Please log out and log in again, then try once more.' : message;
+}
