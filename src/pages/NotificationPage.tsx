@@ -11,7 +11,7 @@ import Card from '../components/ui/Card';
 import Button from '../components/ui/Button';
 import Badge from '../components/ui/Badge';
 import ConfirmDialog from '../components/ui/ConfirmDialog';
-import { FieldWrap, Textarea } from '../components/ui/Field';
+import { FieldWrap, Input, Textarea } from '../components/ui/Field';
 import EmptyState from '../components/ui/EmptyState';
 import { useMyInbox } from '../lib/useMyInbox';
 import { useIsStaffView } from '../lib/useBasePath';
@@ -22,8 +22,13 @@ type PageTab = 'send' | 'inbox';
 type GroupFilter = 'all' | 'owing' | 'paid';
 
 interface Contact {
+  /** Phone number, or "name:<customer>" for customers with no number saved. */
+  key: string;
   name: string;
+  /** Empty when no number was saved. */
   phone: string;
+  /** Sale lines this contact was built from (a number added is saved on these). */
+  txnIds: string[];
   balance: number;
   group: 'owing' | 'paid';
   transactionId: string;
@@ -40,6 +45,11 @@ function joinItems(names: string[]): string {
   return `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`;
 }
 
+/** Customers are matched by phone number; those without one, by name. */
+function contactKey(t: Transaction): string {
+  return t.customerPhone?.trim() || `name:${t.customerName.trim().toLowerCase()}`;
+}
+
 function buildContacts(transactions: Transaction[]): Contact[] {
   const map = new Map<string, Contact>();
   const biggestInvoice = new Map<string, number>();
@@ -52,31 +62,44 @@ function buildContacts(transactions: Transaction[]): Contact[] {
     invoiceBalance.set(k, (invoiceBalance.get(k) ?? 0) + Math.max(t.totalAmount - t.amountPaid, 0));
   }
   for (const t of transactions) {
-    if (!t.customerPhone || t.status !== 'with_customer') continue;
+    if (t.status !== 'with_customer') continue;
+    const key = contactKey(t);
     const invBal = invoiceBalance.get(invoiceKey(t)) ?? 0;
     if (invBal <= 0) continue;
     const line = Math.max(t.totalAmount - t.amountPaid, 0);
-    const c = map.get(t.customerPhone) ?? { name: t.customerName, phone: t.customerPhone, balance: 0, group: 'owing' as const, transactionId: t.id, items: [] };
+    const c = map.get(key) ?? { key, name: t.customerName, phone: t.customerPhone?.trim() ?? '', txnIds: [], balance: 0, group: 'owing' as const, transactionId: t.id, items: [] };
     c.balance += line;
     c.items.push(t.itemName);
-    if (invBal > (biggestInvoice.get(t.customerPhone) ?? -1)) {
-      biggestInvoice.set(t.customerPhone, invBal);
+    c.txnIds.push(t.id);
+    if (invBal > (biggestInvoice.get(key) ?? -1)) {
+      biggestInvoice.set(key, invBal);
       c.transactionId = t.id;
     }
-    map.set(t.customerPhone, c);
+    map.set(key, c);
   }
 
   // Paid in full: their most recent completed purchase.
   const latest = new Map<string, Transaction>();
   for (const t of transactions) {
-    if (!t.customerPhone || t.status !== 'completed' || map.has(t.customerPhone)) continue;
-    const prev = latest.get(t.customerPhone);
-    if (!prev || (t.completedDate ?? t.takenDate) > (prev.completedDate ?? prev.takenDate)) latest.set(t.customerPhone, t);
+    if (t.status !== 'completed') continue;
+    const key = contactKey(t);
+    if (map.has(key)) continue;
+    const prev = latest.get(key);
+    if (!prev || (t.completedDate ?? t.takenDate) > (prev.completedDate ?? prev.takenDate)) latest.set(key, t);
   }
-  for (const [phone, t] of latest) {
+  for (const [key, t] of latest) {
     const k = invoiceKey(t);
-    const items = transactions.filter((x) => x.status === 'completed' && invoiceKey(x) === k).map((x) => x.itemName);
-    map.set(phone, { name: t.customerName, phone, balance: 0, group: 'paid', transactionId: t.id, items });
+    const lines = transactions.filter((x) => x.status === 'completed' && invoiceKey(x) === k);
+    map.set(key, {
+      key,
+      name: t.customerName,
+      phone: t.customerPhone?.trim() ?? '',
+      txnIds: lines.map((x) => x.id),
+      balance: 0,
+      group: 'paid',
+      transactionId: t.id,
+      items: lines.map((x) => x.itemName),
+    });
   }
 
   return Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name));
@@ -115,7 +138,10 @@ export default function NotificationPage() {
   const [tab, setTab] = useState<PageTab>('send');
   const [groupFilter, setGroupFilter] = useState<GroupFilter>('all');
   const [search, setSearch] = useState('');
-  const [selectedPhone, setSelectedPhone] = useState('');
+  const [selectedKey, setSelectedKey] = useState('');
+  const [newPhone, setNewPhone] = useState('');
+  const [savingPhone, setSavingPhone] = useState(false);
+  const setCustomerPhone = useInventoryStore((s) => s.setCustomerPhone);
   const [template, setTemplate] = useState(defaultTemplate('owing'));
   const [bulkConfirmOpen, setBulkConfirmOpen] = useState(false);
 
@@ -127,44 +153,68 @@ export default function NotificationPage() {
     const q = search.trim().toLowerCase();
     return contacts.filter((c) => {
       if (groupFilter !== 'all' && c.group !== groupFilter) return false;
-      if (q && !c.name.toLowerCase().includes(q) && !c.phone.includes(q)) return false;
+      if (q && !c.name.toLowerCase().includes(q) && !(c.phone && c.phone.includes(q))) return false;
       return true;
     });
   }, [contacts, groupFilter, search]);
+  const reachable = filtered.filter((c) => c.phone);
 
   useEffect(() => {
-    if (!filtered.some((c) => c.phone === selectedPhone)) {
+    if (!filtered.some((c) => c.key === selectedKey)) {
       const first = filtered[0];
-      setSelectedPhone(first?.phone ?? '');
+      setSelectedKey(first?.key ?? '');
+      setNewPhone('');
       if (first) setTemplate(defaultTemplate(first.group));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filtered]);
 
-  const selected = contacts.find((c) => c.phone === selectedPhone);
+  const selected = contacts.find((c) => c.key === selectedKey);
+  const newPhoneOk = newPhone.replace(/\D/g, '').length >= 10;
 
   function selectContact(c: Contact) {
-    setSelectedPhone(c.phone);
+    setSelectedKey(c.key);
+    setNewPhone('');
     setTemplate(defaultTemplate(c.group));
   }
 
-  function handleSend() {
+  async function handleSend() {
     if (!selected) return;
     const staff = user?.name ?? 'Staff';
     const message = renderTemplate(template, selected, currencySymbol, storeName);
-    sendPush({ customerName: selected.name, customerPhone: selected.phone, message, context: selected.group, sentBy: staff });
+    let phone = selected.phone;
+    let tab: Window | null = null;
+    if (!phone) {
+      if (!newPhoneOk || savingPhone) return;
+      // Open the tab now, while the tap still counts, so it isn't blocked as a pop-up.
+      tab = window.open('', '_blank');
+      setSavingPhone(true);
+      const ok = await setCustomerPhone(selected.txnIds, newPhone);
+      setSavingPhone(false);
+      if (!ok) {
+        tab?.close();
+        return;
+      }
+      phone = newPhone.trim();
+      logActivity('Customer number added', `${staff} added a WhatsApp number for ${selected.name}.`, staff);
+      setSelectedKey(phone);
+      setNewPhone('');
+    }
+    sendPush({ customerName: selected.name, customerPhone: phone, message, context: selected.group, sentBy: staff });
     logActivity('Push notification sent', `${staff} sent a WhatsApp message to ${selected.name}.`, staff);
-    window.open(whatsappLink(selected.phone, message), '_blank');
+    const url = whatsappLink(phone, message);
+    if (tab) tab.location.href = url;
+    else window.open(url, '_blank');
   }
 
   function handleSendToAll() {
     const staff = user?.name ?? 'Staff';
-    for (const c of filtered) {
+    for (const c of reachable) {
       const message = renderTemplate(template, c, currencySymbol, storeName);
       sendPush({ customerName: c.name, customerPhone: c.phone, message, context: c.group, sentBy: staff });
       window.open(whatsappLink(c.phone, message), '_blank');
     }
-    logActivity('Push notification sent', `${staff} sent a WhatsApp message to ${filtered.length} customers.`, staff);
+    logActivity('Push notification sent', `${staff} sent a WhatsApp message to ${reachable.length} customers.`, staff);
     setBulkConfirmOpen(false);
   }
 
@@ -206,7 +256,7 @@ export default function NotificationPage() {
             </div>
 
             {contacts.length === 0 ? (
-              <p className="text-sm text-ink-faint">No customers with a saved phone number yet.</p>
+              <p className="text-sm text-ink-faint">No customers yet.</p>
             ) : (
               <div className="space-y-4">
                 <div className="relative">
@@ -223,15 +273,15 @@ export default function NotificationPage() {
                   {filtered.length === 0 && <p className="px-3 py-6 text-center text-sm text-ink-faint">No matching customers.</p>}
                   {filtered.map((c) => (
                     <button
-                      key={c.phone}
+                      key={c.key}
                       onClick={() => selectContact(c)}
                       className={`flex w-full items-center justify-between gap-2 px-3.5 py-2.5 text-left text-sm hover:bg-surface ${
-                        selectedPhone === c.phone ? 'bg-brand-50 dark:bg-brand-500/10' : ''
+                        selectedKey === c.key ? 'bg-brand-50 dark:bg-brand-500/10' : ''
                       }`}
                     >
                       <span className="min-w-0 truncate">
                         <span className="font-medium text-ink">{c.name}</span>{' '}
-                        <span className="text-ink-faint">— {c.phone}</span>
+                        {c.phone ? <span className="text-ink-faint">— {c.phone}</span> : <span className="text-amber-600">— no number</span>}
                       </span>
                       <Badge tone={c.group === 'owing' ? 'red' : 'green'}>{c.group === 'owing' ? formatCurrency(c.balance, currencySymbol) : 'Paid'}</Badge>
                     </button>
@@ -260,8 +310,23 @@ export default function NotificationPage() {
                   </Button>
                 )}
 
-                <Button fullWidth icon={<MessageCircleMore size={16} />} onClick={handleSend} disabled={!selected}>
-                  Send on WhatsApp
+                {selected && !selected.phone && (
+                  <div className="rounded-lg border border-amber-300 bg-amber-50 px-3.5 py-3 dark:border-amber-500/40 dark:bg-amber-500/10">
+                    <p className="mb-2 text-xs text-ink-soft">
+                      No phone number was saved for <span className="font-semibold text-ink">{selected.name}</span>. Add their WhatsApp number — it's saved
+                      on their invoice for next time.
+                    </p>
+                    <Input type="tel" inputMode="tel" placeholder="08012345678" value={newPhone} onChange={(e) => setNewPhone(e.target.value)} />
+                  </div>
+                )}
+
+                <Button
+                  fullWidth
+                  icon={<MessageCircleMore size={16} />}
+                  onClick={handleSend}
+                  disabled={!selected || (!selected.phone && (!newPhoneOk || savingPhone))}
+                >
+                  {selected && !selected.phone ? (savingPhone ? 'Saving…' : 'Save number & send on WhatsApp') : 'Send on WhatsApp'}
                 </Button>
 
                 {selected?.group === 'owing' && (
@@ -271,13 +336,14 @@ export default function NotificationPage() {
                   </p>
                 )}
 
-                {groupFilter !== 'all' && filtered.length > 1 && (
+                {groupFilter !== 'all' && reachable.length > 1 && (
                   <>
                     <Button fullWidth variant="outline" icon={<Users size={16} />} onClick={() => setBulkConfirmOpen(true)}>
-                      Send to all {GROUP_LABEL[groupFilter].toLowerCase()} ({filtered.length})
+                      Send to all {GROUP_LABEL[groupFilter].toLowerCase()} ({reachable.length})
                     </Button>
                     <p className="text-center text-[11px] text-ink-faint">
                       Opens one WhatsApp tab per customer — your browser may ask you to allow pop-ups for this site.
+                      {reachable.length < filtered.length && ` ${filtered.length - reachable.length} without a number will be skipped.`}
                     </p>
                   </>
                 )}
@@ -300,7 +366,7 @@ export default function NotificationPage() {
                       <p className="shrink-0 text-xs text-ink-faint">{timeAgo(m.sentAt)}</p>
                     </div>
                   </div>
-                  <p className="mt-1 text-sm text-ink-soft">{m.message}</p>
+                  <p className="mt-1 whitespace-pre-line text-sm text-ink-soft">{m.message}</p>
                   <p className="mt-1 text-xs text-ink-faint">by {m.sentBy}</p>
                 </div>
               ))}
@@ -352,7 +418,7 @@ export default function NotificationPage() {
       <ConfirmDialog
         open={bulkConfirmOpen}
         title="Send bulk message"
-        message={`Send this message to all ${filtered.length} ${GROUP_LABEL[groupFilter].toLowerCase()} customers now? A WhatsApp tab will open for each one.`}
+        message={`Send this message to all ${reachable.length} ${GROUP_LABEL[groupFilter].toLowerCase()} customers with a number now? A WhatsApp tab will open for each one.`}
         confirmLabel="Yes, send"
         cancelLabel="Cancel"
         onCancel={() => setBulkConfirmOpen(false)}

@@ -489,6 +489,8 @@ interface InventoryState {
   /** A payment toward the whole invoice `transactionId` is on. */
   addPayment: (transactionId: string, amount: number, recordedBy: string) => Promise<void>;
   returnItem: (transactionId: string, returnedBy: string) => Promise<void>;
+  /** Saves a customer's phone number on the given sale lines. */
+  setCustomerPhone: (transactionIds: string[], phone: string) => Promise<boolean>;
 }
 
 /**
@@ -792,6 +794,18 @@ export const useInventoryStore = create<InventoryState>()((set, get) => ({
       recordedBy
     );
     if (newlySold.length) announceSale(newlySold[0].txn.itemName, txn.customerName, get().transactions, newlySold.length);
+  },
+
+  setCustomerPhone: async (transactionIds, phone) => {
+    const value = phone.trim();
+    if (!value || transactionIds.length === 0) return false;
+    const { error } = await supabase.from('transactions').update({ customer_phone: value }).in('id', transactionIds);
+    if (error) {
+      announceError(error.message);
+      return false;
+    }
+    set({ transactions: get().transactions.map((t) => (transactionIds.includes(t.id) ? { ...t, customerPhone: value } : t)) });
+    return true;
   },
 
   returnItem: async (transactionId, returnedBy) => {
