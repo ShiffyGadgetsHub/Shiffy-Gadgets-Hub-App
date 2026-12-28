@@ -81,20 +81,47 @@ export function groupInvoices(transactions: Transaction[]): Invoice[] {
 }
 
 /**
- * Splits a payment across an invoice's unpaid items, paying off one item at
- * a time in line order. Returns how much goes to each item (only > 0).
+ * Splits a payment across an invoice's unpaid items in proportion to what is
+ * owed on each, so every item moves forward together and none is paid off
+ * before the whole invoice is. Only a payment that clears the invoice pays
+ * every item in full. Returns how much goes to each item (only > 0).
  */
 export function allocatePayment(open: { id: string; balance: number }[], amount: number): Map<string, number> {
   const out = new Map<string, number>();
-  let left = amount;
-  for (const line of open) {
-    if (left <= 0) break;
-    const part = Math.min(left, line.balance);
-    if (part > 0) {
-      out.set(line.id, part);
-      left -= part;
+  const lines = open.filter((l) => l.balance > 0);
+  const owed = lines.reduce((s, l) => s + l.balance, 0);
+  if (amount <= 0 || owed <= 0) return out;
+  if (amount >= owed) {
+    for (const l of lines) out.set(l.id, l.balance);
+    return out;
+  }
+  // Whole-unit shares first, then hand out what rounding left over, one
+  // unit at a time, to items that still have room below their full price.
+  const shares = lines.map((l) => Math.min(Math.floor((l.balance * amount) / owed), Math.max(l.balance - 1, 0)));
+  let left = amount - shares.reduce((s, v) => s + v, 0);
+  while (left > 0) {
+    let gave = false;
+    for (let i = 0; i < lines.length && left > 0; i++) {
+      const room = lines[i].balance - shares[i] - 1;
+      if (room <= 0) continue;
+      const step = Math.min(left, room, 1);
+      shares[i] += step;
+      left -= step;
+      gave = true;
+    }
+    if (!gave) break;
+  }
+  if (left > 0) {
+    // Only possible with tiny balances: put the rest wherever it fits.
+    for (let i = 0; i < lines.length && left > 0; i++) {
+      const step = Math.min(left, lines[i].balance - shares[i]);
+      shares[i] += step;
+      left -= step;
     }
   }
+  lines.forEach((l, i) => {
+    if (shares[i] > 0) out.set(l.id, shares[i]);
+  });
   return out;
 }
 

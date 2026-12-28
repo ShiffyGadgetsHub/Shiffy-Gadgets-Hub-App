@@ -11,8 +11,8 @@ import type { Transaction } from '../../types';
 
 /**
  * Records a payment toward the whole invoice the given item is on. On a
- * multi-item invoice the money pays the items off one at a time; each item
- * counts as sold once its own price is covered.
+ * multi-item invoice the money is shared across the items, and none of
+ * them counts as sold until the whole invoice is paid.
  */
 export default function RecordPaymentModal({ transaction, onClose }: { transaction: Transaction | null; onClose: () => void }) {
   const addPayment = useInventoryStore((s) => s.addPayment);
@@ -89,7 +89,7 @@ export default function RecordPaymentModal({ transaction, onClose }: { transacti
             <p className="font-semibold text-rose-600">{formatCurrency(balance, currencySymbol)}</p>
           </div>
         </div>
-        <FieldWrap label="Amount received" required hint={multi ? 'For the whole invoice. It pays the items off one at a time.' : undefined}>
+        <FieldWrap label="Amount received" required hint={multi ? 'For the whole invoice. Items count as sold only when the full invoice is paid.' : undefined}>
           <NumberInput prefix={currencySymbol} value={amount} onValueChange={setAmount} placeholder="0" autoFocus />
         </FieldWrap>
       </div>

@@ -296,8 +296,9 @@ type StoreSet = (partial: Partial<InventoryState>) => void;
 type StoreGet = () => InventoryState;
 
 /**
- * Records `amount` against an invoice's open items, paying them off one at a
- * time in line order. Items that become fully paid are marked sold.
+ * Records `amount` against an invoice's open items, shared across them in
+ * proportion to what each still owes. Items are marked sold only when the
+ * whole invoice is paid.
  * Returns the per-item changes, or null if nothing could be saved.
  */
 async function applyPayment(open: Transaction[], amount: number, recordedBy: string, set: StoreSet, get: StoreGet): Promise<LineUpdate[] | null> {
@@ -327,8 +328,9 @@ async function applyPayment(open: Transaction[], amount: number, recordedBy: str
 }
 
 /**
- * Adds `alloc` (money per item) to each item's amount paid, completing
- * items that are now fully paid and marking their units sold. `payments`
+ * Adds `alloc` (money per item) to each item's amount paid. `lines` must be
+ * ALL of the invoice's open items: nothing is marked sold until the whole
+ * invoice is paid, and then every item on it completes together. `payments`
  * gives each changed item's new payment history for the local state.
  */
 async function saveLineTotals(
@@ -339,13 +341,16 @@ async function saveLineTotals(
   payments: (t: Transaction) => PaymentRecord[]
 ): Promise<LineUpdate[]> {
   const now = new Date().toISOString();
+  const newPaid = new Map(lines.map((t) => [t.id, t.amountPaid + (alloc.get(t.id) ?? 0)]));
+  const invoiceDone = lines.length > 0 && lines.every((t) => (newPaid.get(t.id) ?? 0) >= t.totalAmount);
   const updates: LineUpdate[] = [];
   for (const t of lines) {
-    const part = alloc.get(t.id);
-    if (!part) continue;
-    const amountPaid = t.amountPaid + part;
+    const part = alloc.get(t.id) ?? 0;
+    const finishing = invoiceDone && t.status === 'with_customer';
+    if (!part && !finishing) continue;
+    const amountPaid = newPaid.get(t.id) ?? t.amountPaid;
     const paymentStatus = computePaymentStatus(t.totalAmount, amountPaid);
-    const fullyPaid = paymentStatus === 'paid';
+    const fullyPaid = finishing;
     const { error } = await supabase
       .from('transactions')
       .update({
@@ -664,7 +669,7 @@ export const useInventoryStore = create<InventoryState>()((set, get) => ({
       return false;
     }
 
-    // Same line order as the invoice shows, so the payment fills items top-down.
+    // Same line order as the invoice shows; the payment is shared across all items.
     chosen.sort((a, b) => a.item.name.localeCompare(b.item.name, undefined, { numeric: true }) || a.item.id.localeCompare(b.item.id));
     const alloc = allocatePayment(
       chosen.map((x) => ({ id: x.item.id, balance: x.line.price })),
@@ -673,11 +678,13 @@ export const useInventoryStore = create<InventoryState>()((set, get) => ({
 
     const now = new Date().toISOString();
     const orderId = crypto.randomUUID();
+    // Items on one invoice are only sold once the WHOLE invoice is paid.
+    const invoicePaid = amountPaid >= chosen.reduce((sum, x) => sum + x.line.price, 0);
     const buildRows = (receiptNo: string) =>
       chosen.map(({ line, item }) => {
         const paid = alloc.get(item.id) ?? 0;
         const paymentStatus = computePaymentStatus(line.price, paid);
-        const fullyPaid = paymentStatus === 'paid';
+        const fullyPaid = invoicePaid;
         return {
           item_id: item.id,
           item_name: item.name,
@@ -822,6 +829,13 @@ export const useInventoryStore = create<InventoryState>()((set, get) => ({
         const fresh = get().transactions.find((t) => t.id === txn.id) ?? txn;
         moved = await movePaymentsToOthers(fresh, others, toMove, set, get);
       }
+    }
+    // With the returned item gone, the rest of the invoice may now be fully
+    // paid: complete those items (does nothing if money is still owed).
+    const stillOpen = getInvoiceLines(get().transactions, txn).filter((t) => t.id !== txn.id && t.status === 'with_customer');
+    if (stillOpen.length) {
+      const finished = await saveLineTotals(stillOpen, new Map(), set, get, (t) => t.payments);
+      if (finished.length) announceSale(finished[0].txn.itemName, txn.customerName, get().transactions, finished.length);
     }
 
     logActivity(
