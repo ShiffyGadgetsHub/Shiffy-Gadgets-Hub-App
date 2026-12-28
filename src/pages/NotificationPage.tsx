@@ -16,6 +16,7 @@ import EmptyState from '../components/ui/EmptyState';
 import { useMyInbox } from '../lib/useMyInbox';
 import { useIsStaffView } from '../lib/useBasePath';
 import type { Transaction } from '../types';
+import { invoiceKey } from '../lib/invoice';
 
 type PageTab = 'send' | 'inbox';
 type GroupFilter = 'all' | 'owing' | 'paid';
@@ -26,24 +27,56 @@ interface Contact {
   balance: number;
   group: 'owing' | 'paid';
   transactionId: string;
+  /** Items still owed on (owing), or bought on their latest purchase (paid). */
+  items: string[];
+}
+
+/** "A", "A and B", "A, B and C"; repeats shown as "A (x2)". */
+function joinItems(names: string[]): string {
+  const counts = new Map<string, number>();
+  for (const n of names) counts.set(n, (counts.get(n) ?? 0) + 1);
+  const parts = [...counts].map(([n, c]) => (c > 1 ? `${n} (x${c})` : n));
+  if (parts.length <= 1) return parts[0] ?? 'item';
+  return `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`;
 }
 
 function buildContacts(transactions: Transaction[]): Contact[] {
   const map = new Map<string, Contact>();
+  const biggestInvoice = new Map<string, number>();
 
+  // Owing: everything still unpaid for that phone number, across all invoices.
+  const invoiceBalance = new Map<string, number>();
+  for (const t of transactions) {
+    if (t.status !== 'with_customer') continue;
+    const k = invoiceKey(t);
+    invoiceBalance.set(k, (invoiceBalance.get(k) ?? 0) + Math.max(t.totalAmount - t.amountPaid, 0));
+  }
   for (const t of transactions) {
     if (!t.customerPhone || t.status !== 'with_customer') continue;
-    const balance = t.totalAmount - t.amountPaid;
-    if (balance <= 0) continue;
-    const existing = map.get(t.customerPhone);
-    if (!existing || balance > existing.balance) {
-      map.set(t.customerPhone, { name: t.customerName, phone: t.customerPhone, balance, group: 'owing', transactionId: t.id });
+    const invBal = invoiceBalance.get(invoiceKey(t)) ?? 0;
+    if (invBal <= 0) continue;
+    const line = Math.max(t.totalAmount - t.amountPaid, 0);
+    const c = map.get(t.customerPhone) ?? { name: t.customerName, phone: t.customerPhone, balance: 0, group: 'owing' as const, transactionId: t.id, items: [] };
+    c.balance += line;
+    c.items.push(t.itemName);
+    if (invBal > (biggestInvoice.get(t.customerPhone) ?? -1)) {
+      biggestInvoice.set(t.customerPhone, invBal);
+      c.transactionId = t.id;
     }
+    map.set(t.customerPhone, c);
   }
 
+  // Paid in full: their most recent completed purchase.
+  const latest = new Map<string, Transaction>();
   for (const t of transactions) {
     if (!t.customerPhone || t.status !== 'completed' || map.has(t.customerPhone)) continue;
-    map.set(t.customerPhone, { name: t.customerName, phone: t.customerPhone, balance: 0, group: 'paid', transactionId: t.id });
+    const prev = latest.get(t.customerPhone);
+    if (!prev || (t.completedDate ?? t.takenDate) > (prev.completedDate ?? prev.takenDate)) latest.set(t.customerPhone, t);
+  }
+  for (const [phone, t] of latest) {
+    const k = invoiceKey(t);
+    const items = transactions.filter((x) => x.status === 'completed' && invoiceKey(x) === k).map((x) => x.itemName);
+    map.set(phone, { name: t.customerName, phone, balance: 0, group: 'paid', transactionId: t.id, items });
   }
 
   return Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name));
@@ -51,12 +84,16 @@ function buildContacts(transactions: Transaction[]): Contact[] {
 
 function defaultTemplate(group: 'owing' | 'paid'): string {
   return group === 'paid'
-    ? 'Hi {name}, thank you for your purchase and for paying in full. We appreciate your business!'
-    : 'Hi {name}, this is a friendly reminder that you have an outstanding balance of {balance} on your item. Kindly complete payment at your earliest convenience. Thank you!';
+    ? 'Hello {name},\n\nThank you for purchasing the {items} from {store}. Your payment has been received in full.\n\nThank you for your patronage.\n\n{store}'
+    : 'Hello {name},\n\nThis is a friendly reminder that you have an outstanding balance of {balance} for the {items} purchased from {store}.\n\nKindly arrange to settle the outstanding balance as soon as possible.\n\nThank you for your patronage.\n\n{store}';
 }
 
-function renderTemplate(template: string, contact: Contact, currencySymbol: string): string {
-  return template.replaceAll('{name}', contact.name).replaceAll('{balance}', formatCurrency(contact.balance, currencySymbol));
+function renderTemplate(template: string, contact: Contact, currencySymbol: string, storeName: string): string {
+  return template
+    .replaceAll('{name}', contact.name)
+    .replaceAll('{balance}', formatCurrency(contact.balance, currencySymbol))
+    .replaceAll('{items}', joinItems(contact.items))
+    .replaceAll('{store}', storeName);
 }
 
 const GROUP_LABEL: Record<GroupFilter, string> = { all: 'All customers', owing: 'Owing', paid: 'Paid in full' };
@@ -73,6 +110,7 @@ export default function NotificationPage() {
   const markAllRead = () => markManyRead(inbox.filter((m) => !m.read).map((m) => m.id));
   const user = useAuthStore((s) => s.currentUser());
   const currencySymbol = useSettingsStore((s) => s.settings.currencySymbol);
+  const storeName = useSettingsStore((s) => s.settings.storeName) || 'Shiffy Gadgets Hub';
 
   const [tab, setTab] = useState<PageTab>('send');
   const [groupFilter, setGroupFilter] = useState<GroupFilter>('all');
@@ -113,7 +151,7 @@ export default function NotificationPage() {
   function handleSend() {
     if (!selected) return;
     const staff = user?.name ?? 'Staff';
-    const message = renderTemplate(template, selected, currencySymbol);
+    const message = renderTemplate(template, selected, currencySymbol, storeName);
     sendPush({ customerName: selected.name, customerPhone: selected.phone, message, context: selected.group, sentBy: staff });
     logActivity('Push notification sent', `${staff} sent a WhatsApp message to ${selected.name}.`, staff);
     window.open(whatsappLink(selected.phone, message), '_blank');
@@ -122,7 +160,7 @@ export default function NotificationPage() {
   function handleSendToAll() {
     const staff = user?.name ?? 'Staff';
     for (const c of filtered) {
-      const message = renderTemplate(template, c, currencySymbol);
+      const message = renderTemplate(template, c, currencySymbol, storeName);
       sendPush({ customerName: c.name, customerPhone: c.phone, message, context: c.group, sentBy: staff });
       window.open(whatsappLink(c.phone, message), '_blank');
     }
@@ -200,14 +238,14 @@ export default function NotificationPage() {
                   ))}
                 </div>
 
-                <FieldWrap label="Message" hint="Use {name} and {balance} — they're filled in per customer.">
-                  <Textarea rows={5} value={template} onChange={(e) => setTemplate(e.target.value)} />
+                <FieldWrap label="Message" hint="Use {name}, {items}, {balance} and {store} — they're filled in per customer.">
+                  <Textarea rows={10} value={template} onChange={(e) => setTemplate(e.target.value)} />
                 </FieldWrap>
 
                 {selected && (
-                  <div className="rounded-lg bg-surface px-3.5 py-2.5 text-xs text-ink-soft">
-                    <span className="font-medium text-ink-faint">Preview for {selected.name}: </span>
-                    {renderTemplate(template, selected, currencySymbol)}
+                  <div className="whitespace-pre-line rounded-lg bg-surface px-3.5 py-2.5 text-xs text-ink-soft">
+                    <span className="block font-medium text-ink-faint">Preview for {selected.name}:</span>
+                    {renderTemplate(template, selected, currencySymbol, storeName)}
                   </div>
                 )}
 
