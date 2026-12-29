@@ -10,7 +10,10 @@ import { generateId } from '../lib/id';
 import { parseNumberInput } from '../lib/format';
 import { useBasePath } from '../lib/useBasePath';
 import ConfirmDialog from '../components/ui/ConfirmDialog';
-import type { InventoryItem } from '../types';
+import type { InventoryItem, Transaction } from '../types';
+import Modal from '../components/ui/Modal';
+import { formatDate } from '../lib/format';
+import { useNotificationStore } from '../store/notificationStore';
 
 function emptyLine(): DraftLine {
   return {
@@ -146,11 +149,54 @@ function findDuplicates(lines: DraftLine[], items: InventoryItem[]): DuplicateMa
   return result;
 }
 
+/** "<line key>:<unit>" -> who this unit's serial/IMEI was sold to before. */
+type SoldBeforeMap = Map<string, string>;
+const unitKey = (lineKey: string, unit: number) => `${lineKey}:${unit}`;
+
+/**
+ * Units whose serial number or IMEI matches a unit that was already SOLD.
+ * Adding them is allowed (a phone can be bought back), but staff are warned,
+ * in case it's a typo or the sale should have been a return instead.
+ */
+function findSoldBefore(lines: DraftLine[], items: InventoryItem[], transactions: Transaction[], duplicates: DuplicateMap): SoldBeforeMap {
+  const soldByCode = new Map<string, InventoryItem>();
+  for (const item of items) {
+    if (item.status !== 'sold') continue;
+    for (const code of [normCode(item.serialNumber), normCode(item.imei)]) {
+      if (!code) continue;
+      const prev = soldByCode.get(code);
+      if (!prev || item.dateAdded > prev.dateAdded) soldByCode.set(code, item);
+    }
+  }
+  const result: SoldBeforeMap = new Map();
+  if (soldByCode.size === 0) return result;
+  lines.forEach((line, li) => {
+    for (let i = 0; i < line.quantity; i++) {
+      if (duplicates.has(dupKey(line.key, i, 'serial')) || duplicates.has(dupKey(line.key, i, 'imei'))) continue;
+      const code = [normCode(line.serials[i]), normCode(line.imeis[i])].find((c) => c && soldByCode.has(c));
+      if (!code) continue;
+      const item = soldByCode.get(code)!;
+      const sale = transactions
+        .filter((t) => t.itemId === item.id && t.status === 'completed')
+        .sort((a, b) => (b.completedDate ?? b.takenDate).localeCompare(a.completedDate ?? a.takenDate))[0];
+      const where = lines.length > 1 || line.quantity > 1 ? `${lines.length > 1 ? `Line ${li + 1}, unit` : 'Unit'} #${i + 1}: ` : '';
+      const soldText = sale
+        ? `sold to ${sale.customerName} on ${formatDate(sale.completedDate ?? sale.takenDate)}${sale.receiptNo ? ` (${sale.receiptNo})` : ''}`
+        : 'listed in sold items';
+      result.set(unitKey(line.key, i), `${where}${code} was sold before: ${item.name}, ${soldText}.`);
+    }
+  });
+  return result;
+}
+
 export default function AddStockPage() {
   const navigate = useNavigate();
   const base = useBasePath();
   const addStock = useInventoryStore((s) => s.addStock);
   const items = useInventoryStore((s) => s.items);
+  const transactions = useInventoryStore((s) => s.transactions);
+  const logActivity = useNotificationStore((s) => s.logActivity);
+  const [confirmSoldBefore, setConfirmSoldBefore] = useState(false);
   const user = useAuthStore((s) => s.currentUser());
   const draftKey = DRAFT_PREFIX + (user?.id ?? 'anon');
   const [restored] = useState(() => loadDraft(draftKey));
@@ -192,6 +238,7 @@ export default function AddStockPage() {
   const missingByLine = lines.map(missingFor);
   const duplicates = useMemo(() => findDuplicates(lines, items), [lines, items]);
   const allValid = missingByLine.every((m) => m.length === 0) && duplicates.size === 0;
+  const soldBefore = useMemo(() => findSoldBefore(lines, items, transactions, duplicates), [lines, items, transactions, duplicates]);
   const dirty = lines.some(hasContent);
 
   function discardAndLeave() {
@@ -208,7 +255,7 @@ export default function AddStockPage() {
     setAttempted(false);
   }
 
-  async function submit() {
+  async function submit(soldBeforeConfirmed = false) {
     setAttempted(true);
     if (!allValid) {
       // Bring the "please fill in" list into view (it can be off-screen on phones).
@@ -216,6 +263,11 @@ export default function AddStockPage() {
       return;
     }
     if (saving) return;
+    if (soldBefore.size > 0 && !soldBeforeConfirmed) {
+      setConfirmSoldBefore(true);
+      return;
+    }
+    const restocked = [...soldBefore.values()];
     setSaving(true);
     const ok = await addStock(
       lines.map((l) => ({
@@ -238,6 +290,14 @@ export default function AddStockPage() {
     setSaving(false);
     // On failure the error is shown and the draft is kept, so nothing is lost.
     if (!ok) return;
+    if (restocked.length) {
+      const staff = user?.name ?? 'Staff';
+      logActivity(
+        'Sold item added back',
+        `${staff} added ${restocked.length === 1 ? 'a unit' : `${restocked.length} units`} back to stock that ${restocked.length === 1 ? 'was' : 'were'} sold before — ${restocked.join(' ')}`,
+        staff
+      );
+    }
     skipSave.current = true;
     clearDraft(draftKey);
     navigate(`${base}/inventory`);
@@ -280,6 +340,7 @@ export default function AddStockPage() {
             canRemove={lines.length > 1}
             showErrors={attempted}
             duplicateFor={(unit, kind) => duplicates.get(dupKey(line.key, unit, kind)) ?? null}
+            soldBeforeFor={(unit) => soldBefore.get(unitKey(line.key, unit)) ?? null}
             onChange={(next) => setLines((ls) => ls.map((l) => (l.key === next.key ? next : l)))}
             onRemove={() => setLines((ls) => ls.filter((l) => l.key !== line.key))}
           />
@@ -338,11 +399,49 @@ export default function AddStockPage() {
           <Button variant="outline" onClick={() => (dirty ? setConfirmDiscard('cancel') : navigate(-1))}>
             Cancel
           </Button>
-          <Button variant="dark" onClick={submit} disabled={saving}>
+          <Button variant="dark" onClick={() => submit()} disabled={saving}>
             {saving ? 'Saving…' : 'Add to Stock'}
           </Button>
         </div>
       </div>
+
+      <Modal
+        open={confirmSoldBefore}
+        onClose={() => setConfirmSoldBefore(false)}
+        title={soldBefore.size === 1 ? 'This item was sold before' : `${soldBefore.size} items were sold before`}
+        size="sm"
+        footer={
+          <>
+            <Button variant="outline" onClick={() => setConfirmSoldBefore(false)}>
+              No, go back
+            </Button>
+            <Button
+              onClick={() => {
+                setConfirmSoldBefore(false);
+                void submit(true);
+              }}
+            >
+              Yes, add to stock
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-3 text-sm text-ink-soft">
+          <p>
+            {soldBefore.size === 1 ? 'This serial number / IMEI matches a unit' : 'These serial numbers / IMEIs match units'} already listed in sold
+            items:
+          </p>
+          <ul className="list-disc space-y-1 rounded-lg bg-amber-50 py-2.5 pl-8 pr-3 text-amber-800 dark:bg-amber-500/10 dark:text-amber-200">
+            {[...soldBefore.values()].map((msg) => (
+              <li key={msg}>{msg}</li>
+            ))}
+          </ul>
+          <p>
+            Only continue if the customer sold or traded it back to you, and check the code wasn't mistyped. The old sale stays in your records. Are you sure
+            you want to add {soldBefore.size === 1 ? 'it' : 'them'} back to stock?
+          </p>
+        </div>
+      </Modal>
 
       <ConfirmDialog
         open={confirmDiscard !== null}

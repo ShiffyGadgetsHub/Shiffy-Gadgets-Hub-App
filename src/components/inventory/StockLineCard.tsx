@@ -35,6 +35,7 @@ export default function StockLineCard({
   canRemove,
   showErrors = false,
   duplicateFor,
+  soldBeforeFor,
   onChange,
   onRemove,
 }: {
@@ -45,6 +46,8 @@ export default function StockLineCard({
   showErrors?: boolean;
   /** Why a unit's serial or IMEI can't be added (already in inventory / typed twice), shown right away. */
   duplicateFor?: (unit: number, kind: 'serial' | 'imei') => string | null;
+  /** A warning (not an error) when this unit's code belongs to a unit sold before. */
+  soldBeforeFor?: (unit: number) => string | null;
   onChange: (next: DraftLine) => void;
   onRemove: () => void;
 }) {
@@ -317,6 +320,14 @@ export default function StockLineCard({
                 {msg}
               </p>
             ))}
+            {(() => {
+              const sold = soldBeforeFor?.(i);
+              return sold ? (
+                <p className="mt-1 rounded-md bg-amber-50 px-2.5 py-1.5 text-xs font-medium text-amber-700 dark:bg-amber-500/10 dark:text-amber-300">
+                  ⚠ {sold}
+                </p>
+              ) : null;
+            })()}
             </div>
             );
           })}
