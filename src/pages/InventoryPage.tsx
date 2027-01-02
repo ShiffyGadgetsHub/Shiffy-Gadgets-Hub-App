@@ -1,4 +1,4 @@
-import { useMemo, useState, type KeyboardEvent } from 'react';
+import { Fragment, useMemo, useState, type KeyboardEvent } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Boxes, Clock, CheckCircle2, Search, Plus, ShoppingCart, Eye, Edit2, Trash2, PackageX, Wallet, Undo2, Receipt } from 'lucide-react';
 import { useInventoryStore } from '../store/inventoryStore';
@@ -9,7 +9,7 @@ import { useToastStore } from '../store/toastStore';
 import { formatSalesPrice, formatDateTime } from '../lib/format';
 import { returnMessage } from '../lib/invoice';
 import { getItemsInStock, getCompletedTransactions, getItemTransaction } from '../lib/stats';
-import { itemEvents, latestEvent, eventsOnDay, describeDay, formatDay, transactionsByItem } from '../lib/activity';
+import { itemEvents, latestEvent, eventsOnDay, describeDay, formatDay, transactionsByItem, dayKey, todayKey } from '../lib/activity';
 import { isEidCode } from '../lib/scanCodes';
 import { useBasePath, useIsStaffView } from '../lib/useBasePath';
 import PageHeader from '../components/ui/PageHeader';
@@ -30,6 +30,19 @@ import AddSaleModal from '../components/inventory/AddSaleModal';
 import type { InventoryItem, Transaction } from '../types';
 
 const STATUS_LABEL: Record<string, string> = { in_stock: 'In Stock', out: 'Out / Outstanding', sold: 'Sold' };
+
+const TH = 'sticky top-0 z-20 h-10 border-b-2 border-line bg-surface px-3 font-semibold';
+const TD = 'border-b border-line px-3 py-3 group-hover:bg-surface/60';
+
+/** "Today · Sat, Jan 2, 2027", "Yesterday · …", or just the date. */
+function dayLabel(day: string): string {
+  const today = todayKey();
+  const y = new Date();
+  y.setDate(y.getDate() - 1);
+  const yesterday = dayKey(y.toISOString());
+  const date = formatDay(day);
+  return day === today ? `Today · ${date}` : day === yesterday ? `Yesterday · ${date}` : date;
+}
 
 export default function InventoryPage() {
   const navigate = useNavigate();
@@ -215,24 +228,25 @@ export default function InventoryPage() {
         />
       ) : (
         <Card padded={false}>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
+          {/* Scrolls inside the card so the column and day headers can stay pinned at the top. */}
+          <div className="max-h-[calc(100vh-12rem)] min-h-[16rem] overflow-auto rounded-2xl">
+            <table className="w-full border-separate border-spacing-0 text-left text-sm">
               <thead>
-                <tr className="border-b-2 border-line bg-surface text-xs uppercase tracking-wide text-ink-soft">
-                  <th className="px-5 py-3 font-semibold">Product Name</th>
-                  <th className="px-5 py-3 font-semibold">Condition</th>
-                  <th className="px-5 py-3 font-semibold">SIM Type</th>
-                  <th className="px-5 py-3 font-semibold">Serial Number</th>
-                  <th className="px-5 py-3 font-semibold">Category</th>
-                  <th className="px-5 py-3 font-semibold">Color</th>
-                  <th className="px-5 py-3 font-semibold">Price</th>
-                  <th className="px-5 py-3 font-semibold">Status</th>
-                  <th className="px-5 py-3 font-semibold">Taken By</th>
-                  <th className="px-5 py-3 text-right font-semibold">Action</th>
+                <tr className="text-xs uppercase tracking-wide text-ink-soft">
+                  {['Product Name', 'Condition', 'SIM', 'Serial No.', 'Color', 'Price', 'Status', 'Taken By'].map((h) => (
+                    <th key={h} className={`${TH} whitespace-nowrap`}>
+                      {h}
+                    </th>
+                  ))}
+                  <th className={`${TH} right-0 z-30 text-right shadow-[-6px_0_8px_-6px_rgba(0,0,0,0.15)]`}>Action</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-line">
-                {filtered.map(({ item, latest, dayEvents }) => {
+              <tbody>
+                {filtered.map(({ item, latest, dayEvents, sortDate }, rowIndex) => {
+                  // A day header above the first item of each day: Today, Yesterday, then dates.
+                  const rowDay = dayKey(sortDate);
+                  const newDay = rowIndex === 0 || dayKey(filtered[rowIndex - 1].sortDate) !== rowDay;
+                  const dayCount = newDay ? filtered.filter((r) => dayKey(r.sortDate) === rowDay).length : 0;
                   const txn = getItemTransaction(transactions, item.id);
                   const editDeleteItems = isStaff
                     ? []
@@ -261,8 +275,21 @@ export default function InventoryPage() {
                         ];
 
                   return (
-                    <tr key={item.id} className="hover:bg-surface/60">
-                      <td className="px-5 py-3">
+                    <Fragment key={item.id}>
+                    {newDay && (
+                      <tr>
+                        <td colSpan={9} className="sticky top-10 z-10 border-b border-l-4 border-line border-l-brand-500 bg-surface px-3 py-2">
+                          <span className="sticky left-3 text-xs font-semibold text-brand-600 dark:text-brand-400">
+                            {dayLabel(rowDay)}
+                            <span className="ml-2 font-normal text-ink-faint">
+                              {dayCount} {dayCount === 1 ? 'item' : 'items'}
+                            </span>
+                          </span>
+                        </td>
+                      </tr>
+                    )}
+                    <tr className="group">
+                      <td className={TD}>
                         <button onClick={() => navigate(`${base}/inventory/${item.id}`)} className="flex items-center gap-3 text-left">
                           <ProductIcon category={item.category} size="sm" />
                           <div className="min-w-0">
@@ -276,27 +303,27 @@ export default function InventoryPage() {
                           </div>
                         </button>
                       </td>
-                      <td className="px-5 py-3">
+                      <td className={TD}>
                         <Badge tone={conditionTone(item.condition)}>{item.condition}</Badge>
                       </td>
-                      <td className="px-5 py-3">
+                      <td className={TD}>
                         {item.simType ? <Badge tone={simTypeTone(item.simType)}>{item.simType}</Badge> : <span className="text-ink-faint">—</span>}
                       </td>
-                      <td className="px-5 py-3 font-mono text-xs text-ink-soft">{item.serialNumber || <span className="font-sans text-ink-faint">—</span>}</td>
-                      <td className="px-5 py-3 text-ink-soft">{item.category}</td>
-                      <td className="px-5 py-3 text-ink-soft">{item.color}</td>
-                      <td className="px-5 py-3 font-medium text-ink">{formatSalesPrice(item.sellingPrice, currencySymbol)}</td>
-                      <td className="px-5 py-3">
+                      <td className={`${TD} font-mono text-xs text-ink-soft`}>{item.serialNumber || <span className="font-sans text-ink-faint">—</span>}</td>
+                      <td className={`${TD} text-ink-soft`}>{item.color}</td>
+                      <td className={`${TD} font-medium text-ink`}>{formatSalesPrice(item.sellingPrice, currencySymbol)}</td>
+                      <td className={TD}>
                         <Badge tone={itemStatusTone(item.status)}>{STATUS_LABEL[item.status]}</Badge>
                         <p className="mt-1 whitespace-nowrap text-[11px] text-ink-faint">
                           {day ? describeDay(dayEvents) : `${latest.label} · ${formatDateTime(latest.date)}`}
                         </p>
                       </td>
-                      <td className="px-5 py-3 text-ink-soft">{item.status === 'in_stock' ? '—' : txn?.customerName ?? '—'}</td>
-                      <td className="px-5 py-3 text-right">
+                      <td className={`${TD} text-ink-soft`}>{item.status === 'in_stock' ? '—' : txn?.customerName ?? '—'}</td>
+                      <td className="sticky right-0 z-[5] border-b border-line bg-surface-raised px-3 py-3 text-right shadow-[-6px_0_8px_-6px_rgba(0,0,0,0.15)]">
                         <ActionMenu items={menuItems} />
                       </td>
                     </tr>
+                    </Fragment>
                   );
                 })}
               </tbody>
