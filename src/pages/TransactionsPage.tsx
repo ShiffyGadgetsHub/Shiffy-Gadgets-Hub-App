@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { TrendingUp, Wallet, LineChart, Boxes, Tag, Search, Download, Wallet as WalletIcon, Undo2, Receipt } from 'lucide-react';
 import { useInventoryStore } from '../store/inventoryStore';
@@ -9,7 +9,9 @@ import { formatCurrency, formatDateTime, pendingDuration } from '../lib/format';
 import { returnMessage, invoiceKey } from '../lib/invoice';
 import { getOutstandingBalance, getTotalSales, getProfit, getStockValue } from '../lib/stats';
 import { exportToExcel } from '../lib/export';
-import { transactionEvents, eventsOnDay, describeDay, formatDay } from '../lib/activity';
+import { transactionEvents, eventsOnDay, describeDay, formatDay, dayKey } from '../lib/activity';
+import DayHeaderRow from '../components/ui/DayTable';
+import { ACTION_STICKY, DAY_TABLE, DAY_TABLE_BOX, DAY_TH, dayStart } from '../lib/dayTable';
 import PageHeader from '../components/ui/PageHeader';
 import StatCard from '../components/ui/StatCard';
 import Card from '../components/ui/Card';
@@ -77,6 +79,8 @@ export default function TransactionsPage() {
       // Newest first.
       .sort((a, b) => b.t.takenDate.localeCompare(a.t.takenDate));
   }, [transactions, search, status, condition, simType, category, day]);
+  // Day headers: by the day the item was taken, or the chosen day.
+  const rowDays = useMemo(() => filtered.map(({ t }) => day || dayKey(t.takenDate)), [filtered, day]);
 
   function handleExport() {
     exportToExcel(
@@ -167,23 +171,27 @@ export default function TransactionsPage() {
       )}
 
       <Card padded={false}>
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
+        <div className={DAY_TABLE_BOX}>
+          <table className={DAY_TABLE}>
             <thead>
-              <tr className="border-b-2 border-line bg-surface text-xs uppercase tracking-wide text-ink-soft">
-                <th className="px-5 py-3 font-semibold">Item</th>
-                <th className="px-5 py-3 font-semibold">Customer</th>
-                <th className="px-5 py-3 font-semibold">Taken</th>
-                <th className="px-5 py-3 font-semibold">Paid / Total</th>
-                <th className="px-5 py-3 font-semibold">Status</th>
-                <th className="px-5 py-3 font-semibold">Staff</th>
-                <th className="px-5 py-3 text-right font-semibold">Action</th>
+              <tr className="text-xs uppercase tracking-wide text-ink-soft">
+                <th className={`${DAY_TH} px-5`}>Item</th>
+                <th className={`${DAY_TH} px-5`}>Customer</th>
+                <th className={`${DAY_TH} px-5`}>Taken</th>
+                <th className={`${DAY_TH} px-5`}>Paid / Total</th>
+                <th className={`${DAY_TH} px-5`}>Status</th>
+                <th className={`${DAY_TH} px-5`}>Staff</th>
+                <th className={`${DAY_TH} ${ACTION_STICKY} z-30 px-5 text-right`}>Action</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-line">
-              {filtered.map(({ t, dayEvents }) => (
-                <tr key={t.id} className="hover:bg-surface/60">
-                  <td className="px-5 py-3">
+            <tbody>
+              {filtered.map(({ t, dayEvents }, i) => {
+                const { isNew, count } = dayStart(rowDays, i);
+                return (
+                <Fragment key={t.id}>
+                {isNew && <DayHeaderRow day={rowDays[i]} count={count} colSpan={7} noun="sale" />}
+                <tr className="hover:bg-surface/60">
+                  <td className="border-b border-line px-5 py-3">
                     <div className="flex items-center gap-3">
                       <ProductIcon category={t.itemCategory} size="sm" />
                       <div className="min-w-0">
@@ -201,21 +209,21 @@ export default function TransactionsPage() {
                       </div>
                     </div>
                   </td>
-                  <td className="px-5 py-3 text-ink-soft">{t.customerName}</td>
-                  <td className="px-5 py-3 text-ink-soft">
+                  <td className="border-b border-line px-5 py-3 text-ink-soft">{t.customerName}</td>
+                  <td className="border-b border-line px-5 py-3 text-ink-soft">
                     {formatDateTime(t.takenDate)}
                     {t.status === 'with_customer' && <p className="text-xs font-medium text-amber-600">Outstanding {pendingDuration(t.takenDate)}</p>}
                     {day && <p className="text-[11px] text-brand-600 dark:text-brand-400">On this day: {describeDay(dayEvents)}</p>}
                   </td>
-                  <td className="px-5 py-3 text-ink">
+                  <td className="border-b border-line px-5 py-3 text-ink">
                     {formatCurrency(t.amountPaid, currencySymbol)}
                     <span className="text-ink-faint"> / {formatCurrency(t.totalAmount, currencySymbol)}</span>
                   </td>
-                  <td className="px-5 py-3">
+                  <td className="border-b border-line px-5 py-3">
                     <Badge tone={transactionStatusTone(t.status)}>{STATUS_LABEL[t.status]}</Badge>
                   </td>
-                  <td className="px-5 py-3 text-ink-soft">{t.staffName}</td>
-                  <td className="px-5 py-3 text-right">
+                  <td className="border-b border-line px-5 py-3 text-ink-soft">{t.staffName}</td>
+                  <td className={`${ACTION_STICKY} z-[5] border-b border-line bg-surface-raised px-5 py-3 text-right`}>
                     {t.status === 'with_customer' ? (
                       <ActionMenu
                         items={[
@@ -230,7 +238,9 @@ export default function TransactionsPage() {
                     )}
                   </td>
                 </tr>
-              ))}
+                </Fragment>
+                );
+              })}
               {filtered.length === 0 && (
                 <tr>
                   <td colSpan={7} className="px-5 py-10 text-center text-ink-faint">

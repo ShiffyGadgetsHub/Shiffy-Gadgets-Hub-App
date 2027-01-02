@@ -1,10 +1,12 @@
-import { useMemo, useState } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 import { AlertCircle, Wallet, Clock, Users, Search, WalletCards, Undo2, Eye } from 'lucide-react';
 import { useInventoryStore } from '../store/inventoryStore';
 import { useAuthStore } from '../store/authStore';
 import { useSettingsStore } from '../store/settingsStore';
 import { formatCurrency, formatDateTime, pendingDuration } from '../lib/format';
-import { transactionEvents, eventsOnDay, describeDay, formatDay } from '../lib/activity';
+import { transactionEvents, eventsOnDay, describeDay, formatDay, dayKey } from '../lib/activity';
+import DayHeaderRow from '../components/ui/DayTable';
+import { ACTION_STICKY, DAY_TABLE, DAY_TABLE_BOX, DAY_TH, dayStart } from '../lib/dayTable';
 import { groupInvoices, returnMessage } from '../lib/invoice';
 import PageHeader from '../components/ui/PageHeader';
 import StatCard from '../components/ui/StatCard';
@@ -58,6 +60,8 @@ export default function OutstandingPage() {
       })
       .sort((a, b) => b.inv.takenDate.localeCompare(a.inv.takenDate)); // newest first
   }, [outstanding, search, day]);
+  // Day headers: by the day the items were taken, or the chosen day.
+  const rowDays = useMemo(() => filtered.map(({ inv }) => day || dayKey(inv.takenDate)), [filtered, day]);
 
   return (
     <div className="space-y-5">
@@ -100,22 +104,23 @@ export default function OutstandingPage() {
         )
       ) : (
         <Card padded={false}>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
+          <div className={DAY_TABLE_BOX}>
+            <table className={DAY_TABLE}>
               <thead>
-                <tr className="border-b-2 border-line bg-surface text-xs uppercase tracking-wide text-ink-soft">
-                  <th className="px-5 py-3 font-semibold">Item</th>
-                  <th className="px-5 py-3 font-semibold">Customer</th>
-                  <th className="px-5 py-3 font-semibold">Taken</th>
-                  <th className="px-5 py-3 font-semibold">Paid / Total</th>
-                  <th className="px-5 py-3 font-semibold">Balance</th>
-                  <th className="px-5 py-3 font-semibold">Status</th>
-                  <th className="px-5 py-3 font-semibold">Staff</th>
-                  <th className="px-5 py-3 text-right font-semibold">Action</th>
+                <tr className="text-xs uppercase tracking-wide text-ink-soft">
+                  <th className={`${DAY_TH} px-5`}>Item</th>
+                  <th className={`${DAY_TH} px-5`}>Customer</th>
+                  <th className={`${DAY_TH} px-5`}>Taken</th>
+                  <th className={`${DAY_TH} px-5`}>Paid / Total</th>
+                  <th className={`${DAY_TH} px-5`}>Balance</th>
+                  <th className={`${DAY_TH} px-5`}>Status</th>
+                  <th className={`${DAY_TH} px-5`}>Staff</th>
+                  <th className={`${DAY_TH} ${ACTION_STICKY} z-30 px-5 text-right`}>Action</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-line">
-                {filtered.map(({ inv, dayEvents }) => {
+              <tbody>
+                {filtered.map(({ inv, dayEvents }, i) => {
+                  const { isNew, count } = dayStart(rowDays, i);
                   const first = inv.active[0];
                   const multi = inv.active.length > 1;
                   const returnActions = inv.open.map((t) => ({
@@ -124,8 +129,10 @@ export default function OutstandingPage() {
                     onClick: () => setReturnTarget(t),
                   }));
                   return (
-                    <tr key={inv.key} className="align-top hover:bg-surface/60">
-                      <td className="px-5 py-3">
+                    <Fragment key={inv.key}>
+                    {isNew && <DayHeaderRow day={rowDays[i]} count={count} colSpan={8} noun="invoice" />}
+                    <tr className="align-top hover:bg-surface/60">
+                      <td className="border-b border-line px-5 py-3">
                         <div className="flex items-start gap-3">
                           <ProductIcon category={first.itemCategory} size="sm" />
                           <div className="min-w-0">
@@ -156,21 +163,21 @@ export default function OutstandingPage() {
                           </div>
                         </div>
                       </td>
-                      <td className="px-5 py-3 text-ink-soft">
+                      <td className="border-b border-line px-5 py-3 text-ink-soft">
                         {inv.customerName}
                         {inv.customerPhone && <p className="text-xs text-ink-faint">{inv.customerPhone}</p>}
                       </td>
-                      <td className="px-5 py-3 text-ink-soft">
+                      <td className="border-b border-line px-5 py-3 text-ink-soft">
                         {formatDateTime(inv.takenDate)}
                         <p className="text-xs font-medium text-amber-600">Outstanding {pendingDuration(inv.takenDate)}</p>
                         {day && <p className="text-[11px] text-brand-600 dark:text-brand-400">On this day: {describeDay(dayEvents)}</p>}
                       </td>
-                      <td className="px-5 py-3 text-ink">
+                      <td className="border-b border-line px-5 py-3 text-ink">
                         {formatCurrency(inv.paid, currencySymbol)}
                         <span className="text-ink-faint"> / {formatCurrency(inv.total, currencySymbol)}</span>
                       </td>
-                      <td className="px-5 py-3 font-semibold text-rose-600">{formatCurrency(inv.balance, currencySymbol)}</td>
-                      <td className="px-5 py-3">
+                      <td className="border-b border-line px-5 py-3 font-semibold text-rose-600">{formatCurrency(inv.balance, currencySymbol)}</td>
+                      <td className="border-b border-line px-5 py-3">
                         <div className="flex flex-col gap-1">
                           <Badge tone="amber">Outstanding</Badge>
                           <Badge tone={paymentStatusTone(inv.status === 'partial' ? 'partial' : 'unpaid')}>
@@ -178,8 +185,8 @@ export default function OutstandingPage() {
                           </Badge>
                         </div>
                       </td>
-                      <td className="px-5 py-3 text-ink-soft">{inv.staffName}</td>
-                      <td className="px-5 py-3 text-right">
+                      <td className="border-b border-line px-5 py-3 text-ink-soft">{inv.staffName}</td>
+                      <td className={`${ACTION_STICKY} z-[5] border-b border-line bg-surface-raised px-5 py-3 text-right`}>
                         <ActionMenu
                           items={[
                             { label: 'View invoice', icon: Eye, onClick: () => window.open(`/receipt/${first.id}`, '_blank') },
@@ -189,6 +196,7 @@ export default function OutstandingPage() {
                         />
                       </td>
                     </tr>
+                    </Fragment>
                   );
                 })}
               </tbody>
